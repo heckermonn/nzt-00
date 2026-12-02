@@ -7,6 +7,13 @@ import { store, fmtId } from './store.js';
 import { GENERATIONS, RIGHTS, TOKENS, STANDINGS, CARD, ORDER_STATE, ORDER_NOTE } from './institution.js';
 import { SERIES, ALL, CHECKS, byId, seriesOf, statusOf, cad, canOrder, LABEL_LINE, recordFields, DISPATCHES, dispatch, COMPASS, COMPASS_ORDER, INTEREST_FIELDS, TOPICS, SAFETY_OVERVIEW } from './catalog.js';
 import { $, $$, esc, fmtDate, fmtTime, field, setErr } from './ui.js';
+import { PAY, method, quote, reference, notify, mailto } from './pay.js';
+
+// an order's headline state: payment first, then fulfilment
+const unpaid = (o) => !!(o.pay && o.pay.status === 'awaiting');
+const stateOf = (o) => unpaid(o) ? 'Awaiting payment' : ORDER_STATE[o.state];
+const STEPS = ['Payment', ...ORDER_STATE];
+const stepOf = (o) => unpaid(o) ? 0 : o.state + 1;
 
 const plain = (app, theme = 'inside') => app.scene({ layout: 'off', theme });
 // a room beside the page: the camera stands at a named shot (the world), or a still is fitted (no WebGL)
@@ -48,7 +55,7 @@ export async function atrium(app) {
       <div class="hero-in">
         <p class="inscription" aria-label="Member ${esc(m.initials.split('').join(' '))}, Generation one">${esc(m.initials.split('').join(' '))} ${glyph(m.lineage)} Generation I</p>
         <h1>What are we pursuing today?</h1>
-        <div class="actions"><a class="btn" href="#/formulary">Shop the Formulary</a>${o ? `<a class="btn ghost" href="#/orders/${o.id}">Order ${o.id} · ${ORDER_STATE[o.state]}</a>` : cart ? `<a class="btn ghost" href="#/order">Open your bag · ${cart}</a>` : '<a class="btn ghost" href="#/formulary?show=available">Available now</a>'}</div>
+        <div class="actions"><a class="btn" href="#/formulary">Shop the Formulary</a>${o ? `<a class="btn ghost" href="#/orders/${o.id}">Order ${o.id} · ${stateOf(o)}</a>` : cart ? `<a class="btn ghost" href="#/order">Open your bag · ${cart}</a>` : '<a class="btn ghost" href="#/formulary?show=available">Available now</a>'}</div>
       </div>
       <button class="hero-cue" type="button" id="cue"><span>The store</span><i aria-hidden="true"></i></button>
     </section>
@@ -65,7 +72,7 @@ export async function atrium(app) {
         <header class="sec-h"><div><p class="label">Yours</p><h2>Your account</h2></div></header>
         <div class="yours">
           ${cell('#/order', 'Bag', cart ? `${cart} item${cart > 1 ? 's' : ''}` : 'Empty', cart ? 'Review and place your order' : 'Nothing in it yet')}
-          ${cell(o ? '#/orders/' + o.id : '#/orders', 'Orders', o ? ORDER_STATE[o.state] : 'None yet', o ? `Order ${o.id}` : 'Your orders appear here')}
+          ${cell(o ? '#/orders/' + o.id : '#/orders', 'Orders', o ? stateOf(o) : 'None yet', o ? `Order ${o.id}` : 'Your orders appear here')}
           ${cell('#/nominations', 'Nominations', m.nominationsOpen ? `${left(m)} of 5` : 'Not open yet', m.nominationsOpen ? 'Remaining, for life' : 'They open after a first order')}
           ${cell('#/archive', 'Membership', `<span class="mono">${fmtId(m.id)}</span>`, `Generation I · ${I.name}`)}
         </div>
@@ -112,7 +119,7 @@ function wayState(m, cp) {
   return {
     formulary: { d: `Nine cases, ${ALL.length} records.`, call: 1 },
     order: { d: n ? `${n} ${n === 1 ? 'item' : 'items'} waiting to be ordered.` : 'Nothing in it yet.', call: n ? 5 : 0, mark: n ? String(n) : '' },
-    orders: { d: open.length ? `Order ${open[0].id} is ${ORDER_STATE[open[0].state].toLowerCase()}.` : m.orders.length ? `${m.orders.length} placed, all delivered.` : 'No orders yet.', call: open.length ? 4 : 0, mark: open.length ? String(open.length) : '' },
+    orders: { d: open.length ? `Order ${open[0].id} is ${stateOf(open[0]).toLowerCase()}.` : m.orders.length ? `${m.orders.length} placed, all delivered.` : 'No orders yet.', call: open.length ? 4 : 0, mark: open.length ? String(open.length) : '' },
     support: { d: asks ? `${asks} ${asks === 1 ? 'request' : 'requests'} open. A person answers.` : 'A person answers.', call: asks ? 3 : 0, mark: asks ? String(asks) : '' },
     archive: { d: `Member ${fmtId(m.id)}. Your stele, your tokens, your rights.`, call: 0 },
     nominations: { d: m.nominationsOpen ? `${left(m)} of 5 places left to give.` : 'They open after a first order.', call: 0 },
@@ -127,7 +134,7 @@ function wayFind(q, m, st) {
   for (const r of ALL) if (has(r.id) || has(r.name) || r.id.slice(-4).includes(q)) hits.push({ href: '#/record/' + r.id, t: r.name, d: `${r.id} · a record in the Formulary`, i: at('formulary') });
   for (const s of SERIES) if (has(s.n) || has(s.f)) hits.push({ href: '#/formulary/' + s.c, t: `${s.n} · ${s.f}`, d: 'A case in the Formulary', i: at('formulary') });
   for (const d of DISPATCHES) if (has(d.title)) hits.push({ href: '#/dispatches/' + d.id, t: d.title, d: `${d.kind} · a Dispatch`, i: at('dispatches') });
-  for (const o of m.orders) if (has(o.id)) hits.push({ href: '#/orders/' + o.id, t: 'Order ' + o.id, d: ORDER_STATE[o.state], i: at('orders') });
+  for (const o of m.orders) if (has(o.id)) hits.push({ href: '#/orders/' + o.id, t: 'Order ' + o.id, d: stateOf(o), i: at('orders') });
   return hits.slice(0, 6);
 }
 const hitsHtml = (hits) => (hits.length ? hits.map((h) => `<li><a href="${h.href}" data-i="${h.i}"><span class="t">${esc(h.t)}</span><span class="d">${esc(h.d)}</span></a></li>`).join('')
@@ -493,21 +500,26 @@ export async function order(app) {
     const lines = m.cart.map((l) => ({ ...l, r: byId(l.id) })).filter((l) => l.r);
     const total = lines.reduce((s, l) => s + l.price * l.qty, 0), a = m.address || {};
     if (!lines.length) { view.innerHTML = `<div class="page"><header><h1 class="title">Your bag</h1><p class="lead">Nothing in it yet.</p></header><div class="actions"><a class="btn" href="#/formulary">Shop the Formulary</a><a class="link" href="#/orders">Past orders</a></div></div>`; return; }
+    const totals = (prov) => { const q = quote(total, prov); return `<div class="sum"><div><span>Subtotal</span><span class="mono">${cad(q.subtotal)}</span></div>
+        <div><span>Shipping${PAY.shipping.note && !q.ship ? `<span class="note">${PAY.shipping.note}</span>` : ''}</span><span class="mono">${cad(q.ship)}</span></div>
+        <div><span>${q.taxKnown ? q.taxName : 'Tax'}${q.taxKnown ? '' : '<span class="note">Worked out when you choose the province below</span>'}</span><span class="mono">${q.taxKnown ? cad(q.tax) : '—'}</span></div></div>
+        <div class="total"><span>Total</span><span class="mono">${cad(q.total)}</span></div>`; };
     view.innerHTML = `<div class="page"><header><h1 class="title">Your bag</h1></header>
       <ul class="rows">${lines.map((l, i) => `<li><div class="row"><span class="n">${l.id.slice(-4)}</span><span><a class="t" href="#/record/${l.id}" style="text-decoration:none">${l.r.name}</a><span class="d">${l.q} ${l.u} · ${cad(l.price)} each${canOrder(l.r) ? '' : ' · no longer orderable'}</span>
         <span class="actions" style="margin-top:10px"><span class="qty" role="group" aria-label="Quantity of ${l.r.name}"><button type="button" data-q="-1" data-i="${i}" aria-label="One fewer">−</button><span aria-live="polite">${l.qty}</span><button type="button" data-q="1" data-i="${i}" aria-label="One more">+</button></span><button class="link small" type="button" data-rm="${i}">Remove</button></span></span>
         <span class="m">${cad(l.price * l.qty)}</span></div></li>`).join('')}</ul>
-      <div class="total"><span>Subtotal</span><span class="mono">${cad(total)}</span></div>
-      <p class="note" style="margin-top:10px">Taxes are added at payment, by province. Shipping: [shipping rule, to be supplied].</p>
+      <div id="totals" aria-live="polite">${totals(a.prov)}</div>
       <form id="f" novalidate><section><h2>Where it goes</h2><p class="note">Orders ship to the verified institution, ${esc(m.inst.name)}, and never to a home address.</p>
         ${field('po', 'Purchase order or reference. Optional', `type="text" value=""`)}
         ${field('line', 'Institution street address', `type="text" autocomplete="address-line1" value="${esc(a.line || '')}"`)}
         <div class="cols">${field('city', 'City', `type="text" autocomplete="address-level2" value="${esc(a.city || '')}"`)}${field('postal', 'Postal code', `type="text" autocomplete="postal-code" value="${esc(a.postal || '')}"`)}</div>
         <div class="field"><label for="prov">Province or territory</label><select id="prov" autocomplete="address-level1"><option value="">Choose</option>${PROV.map((p) => `<option${a.prov === p ? ' selected' : ''}>${p}</option>`).join('')}</select><p class="err" id="prov-e" role="alert"></p></div></section>
+        <section class="paywith"><h2>Payment</h2><div class="method" aria-current="true"><span class="dot" aria-hidden="true"></span><b>${method().label}</b><span class="note">The only way to pay for now</span></div><div id="paynote">${method().checkout(quote(total, a.prov))}</div></section>
         <label class="check" style="margin-top:26px"><input type="checkbox" id="ack"><span>I have read the label statement for each item: ${LABEL_LINE}</span></label><p class="err" id="ack-e" role="alert"></p>
-        <div class="actions"><button class="btn" type="submit">Place order</button><a class="link" href="#/formulary">Keep shopping</a></div>
-        <p class="sample">PROTOTYPE. No payment is taken and nothing ships. In the live service, payment is handled by an established provider and every item is checked again against its record before the order is accepted.</p></form></div>`;
-    $('#f', view).addEventListener('submit', (e) => {
+        <div class="actions"><button class="btn" type="submit" id="place">Place order, pay by ${method().short}</button><a class="link" href="#/formulary">Keep shopping</a></div>
+        <p class="sample">PROTOTYPE. Nothing ships from this preview. In the live service a person checks every item against its record and confirms the payment before anything is packed.</p></form></div>`;
+    $('#prov', view).addEventListener('change', (e) => { $('#totals', view).innerHTML = totals(e.target.value); $('#paynote', view).innerHTML = method().checkout(quote(total, e.target.value)); });
+    $('#f', view).addEventListener('submit', async (e) => {
       e.preventDefault(); const g = (id) => $('#' + id, view).value.trim();
       const good = [setErr(view, 'line', g('line').length < 4 ? 'Enter a street address.' : ''), setErr(view, 'city', g('city') ? '' : 'Enter a city.'), setErr(view, 'postal', /^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$/.test(g('postal')) ? '' : 'Enter a Canadian postal code, like K1A 0B1.')];
       $('#prov-e', view).textContent = g('prov') ? '' : 'Choose a province or territory.';
@@ -515,7 +527,9 @@ export async function order(app) {
       const blocked = lines.filter((l) => !canOrder(l.r));
       if (blocked.length) { $('#ack-e', view).textContent = `${blocked.map((l) => l.r.name).join(', ')} can no longer be ordered. Remove it to continue.`; return; }
       if (good.includes(false) || !g('prov') || !$('#ack', view).checked) { const bad = $('[aria-invalid=true]', view); if (bad) bad.focus(); return; }
-      const res = store.placeOrder(lines.map(({ r, ...l }) => ({ ...l, name: r.name })), total, { line: g('line'), city: g('city'), postal: g('postal').toUpperCase(), prov: g('prov'), po: g('po') });
+      const btn = $('#place', view); btn.disabled = true; btn.textContent = 'Placing your order';
+      const res = store.placeOrder(lines.map(({ r, ...l }) => ({ ...l, name: r.name })), quote(total, g('prov')), { line: g('line'), city: g('city'), postal: g('postal').toUpperCase(), prov: g('prov'), po: g('po') }, { method: PAY.method, ref: reference() });
+      if ((await notify(res.order, m)) === 'sent') store.orderSent(res.id, 'auto');
       app.chrome(); app.sfx('tap'); app.go('#/orders/' + res.id);
     });
   };
@@ -535,21 +549,37 @@ export async function orders(app, args) {
   if (args[0] && !o) { app.go('#/orders'); return null; }
   if (!o) {
     view.innerHTML = `<div class="page"><header><h1 class="title">Orders</h1>${m.orders.length ? '' : '<p class="lead">No orders yet.</p>'}</header>
-      ${m.orders.length ? `<ul class="rows">${m.orders.map((x) => `<li><a class="row plain" href="#/orders/${x.id}"><span><span class="t">${x.id}</span><span class="d">Placed ${fmtDate(x.placed)} · ${x.lines.reduce((s, l) => s + l.qty, 0)} item${x.lines.reduce((s, l) => s + l.qty, 0) > 1 ? 's' : ''} · ${cad(x.total)}</span></span><span class="m">${ORDER_STATE[x.state]}</span></a></li>`).join('')}</ul>` : '<div class="actions"><a class="btn" href="#/formulary">Shop the Formulary</a></div>'}
+      ${m.orders.length ? `<ul class="rows">${m.orders.map((x) => `<li><a class="row plain" href="#/orders/${x.id}"><span><span class="t">${x.id}</span><span class="d">Placed ${fmtDate(x.placed)} · ${x.lines.reduce((s, l) => s + l.qty, 0)} item${x.lines.reduce((s, l) => s + l.qty, 0) > 1 ? 's' : ''} · ${cad(x.total)}</span></span><span class="m">${stateOf(x)}</span></a></li>`).join('')}</ul>` : '<div class="actions"><a class="btn" href="#/formulary">Shop the Formulary</a></div>'}
       <section><h2>Help with an order</h2><p>A person answers, usually within two business days. <a href="#/support?topic=order">Contact support about an order</a>.</p></section></div>`;
     return { title: 'Orders', crumb: 'Orders' };
   }
-  const firstOne = m.orders[m.orders.length - 1].id === o.id, a = m.address || {};
+  const a = o.address || m.address || {}, owe = unpaid(o), P = owe ? method().instructions(o) : null;
+  const copy = (v, what) => `<button class="link small copy" type="button" data-copy="${esc(v)}" aria-label="Copy the ${what}">Copy</button>`;
   view.innerHTML = `<div class="page"><a class="back" href="#/orders">Orders</a>
-    <header><p class="label">Order ${o.id} · placed ${fmtDate(o.placed)}</p><h1 class="title" style="margin-top:8px">${ORDER_STATE[o.state]}</h1><p class="lead">${ORDER_NOTE[o.state]}</p></header>
-    <ol class="track" aria-label="Order progress">${ORDER_STATE.map((s, i) => `<li class="${i <= o.state ? 'done' : ''} ${i === o.state ? 'now' : ''}"${i === o.state ? ' aria-current="step"' : ''}>${s}</li>`).join('')}</ol>
-    ${firstOne ? `<p class="notice">This was your first qualifying order. Your metal card is ${m.card === 'active' ? 'with you' : 'being made'}, and <a href="#/nominations">five nominations</a> are open.</p>` : ''}
+    <header><p class="label">Order ${o.id} · placed ${fmtDate(o.placed)}</p><h1 class="title" style="margin-top:8px">${stateOf(o)}</h1>
+      <p class="lead">${owe ? `Send ${cad(o.total)} by ${method().label}. We confirm by email and ship once it arrives.` : ORDER_NOTE[o.state]}</p></header>
+    <ol class="track" style="--n:${STEPS.length}" aria-label="Order progress">${STEPS.map((s, i) => `<li class="${i <= stepOf(o) - (owe ? 1 : 0) ? 'done' : ''} ${i === stepOf(o) ? 'now' : ''}"${i === stepOf(o) ? ' aria-current="step"' : ''}>${s}</li>`).join('')}</ol>
+    ${owe ? `<section class="payblock" aria-labelledby="pay-h"><h2 id="pay-h">Pay by ${method().label}</h2>
+      <dl class="kv pay">${P.rows.map(([k, v, what, raw]) => `<dt>${k}</dt><dd><span class="${what ? 'mono big' : ''}">${esc(v)}</span>${raw ? copy(raw, what === 'ref' ? 'order reference' : what === 'email' ? 'address' : 'amount') : ''}</dd>`).join('')}</dl>
+      <ol class="steps">${P.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
+      <p class="notice">We hold these items until ${fmtTime(P.due.toISOString()).replace(/\.$/, '')}. If the transfer has not arrived by then the order is released and nothing is owed.${P.split ? ` Your bank may cap one transfer at ${cad(PAY.etransfer.bankLimit)}: send it in parts, each with ${o.pay.ref} in the message.` : ''}</p>
+      ${o.pay.sent === 'auto' ? `<p class="note" style="margin-top:14px">Your order was sent to PR6 when you placed it.</p>` : `<div class="sendcopy"><p><b>One more step: send us the order.</b> It opens an email to PR6 with the order already written. Press send and you are done.</p>
+        <div class="actions" style="margin-top:14px"><a class="btn${o.pay.sent ? ' ghost' : ''}" id="mail" href="${mailto(o, m)}">${o.pay.sent ? 'Email it again' : 'Email the order to PR6'}</a>${o.pay.sent ? '<span class="note">Opened in your email. Thank you.</span>' : ''}</div>
+        <p class="note" style="margin-top:10px">No email app on this device? Write to ${esc(PAY.notify.to)} with the reference ${o.pay.ref}.</p></div>`}</section>` : ''}
+    ${o.qualifying ? `<p class="notice">This was your first qualifying order. Your metal card is ${m.card === 'active' ? 'with you' : 'being made'}, and <a href="#/nominations">five nominations</a> are open.</p>` : ''}
     <section><h2>Delivery</h2><dl class="kv"><dt>Tracking</dt><dd class="mono">${o.state >= 3 ? o.track : 'Issued when the carrier has it'}<span class="note">Sample number. The live service links the carrier's own page.</span></dd>
-      <dt>Ships to</dt><dd>${esc([a.line, a.city, a.prov, a.postal].filter(Boolean).join(', ') || 'On file')}</dd></dl></section>
+      <dt>Ships to</dt><dd>${esc(m.inst.name)}<span class="note" style="font-family:var(--sans)">${esc([a.line, a.city, a.prov, a.postal].filter(Boolean).join(', ') || 'On file')}</span></dd>${o.po ? `<dt>Your reference</dt><dd class="mono">${esc(o.po)}</dd>` : ''}</dl></section>
     <section><h2>Items</h2><ul class="rows">${o.lines.map((l) => `<li><a class="row" href="#/record/${l.id}"><span class="n">${l.id.slice(-4)}</span><span><span class="t">${esc(l.name)}</span><span class="d">${l.q} ${l.u} · ${l.qty} × ${cad(l.price)}</span></span><span class="m">${cad(l.price * l.qty)}</span></a></li>`).join('')}</ul>
-      <div class="total"><span>Subtotal</span><span class="mono">${cad(o.total)}</span></div></section>
+      ${o.subtotal != null ? `<div class="sum"><div><span>Subtotal</span><span class="mono">${cad(o.subtotal)}</span></div><div><span>Shipping</span><span class="mono">${cad(o.ship)}</span></div><div><span>${esc(o.taxName)}</span><span class="mono">${cad(o.tax)}</span></div></div>` : ''}
+      <div class="total"><span>${o.subtotal != null ? 'Total' : 'Subtotal'}</span><span class="mono">${cad(o.total)}</span></div>
+      <p class="note" style="margin-top:10px">Payment: ${o.pay ? `${method().label}, ${owe ? 'awaiting' : 'received ' + fmtDate(o.pay.paidAt)}` : 'on file'}.</p></section>
     <section><h2>If something is wrong</h2><p>Returns and refunds: [conditions, to be supplied]. Your consumer rights are not changed by membership.</p>
       <div class="actions" style="margin-top:14px"><a class="btn ghost" href="#/support?topic=order&about=${o.id}">Contact support about this order</a></div></section></div>`;
+  $('.page', view).addEventListener('click', async (e) => {
+    const c = e.target.closest('[data-copy]'), ml = e.target.closest('#mail');
+    if (c) { try { await navigator.clipboard.writeText(c.dataset.copy); c.textContent = 'Copied'; } catch { c.textContent = 'Select and copy'; } setTimeout(() => { c.textContent = 'Copy'; }, 1800); }
+    if (ml) { store.orderSent(o.id, 'email'); setTimeout(() => app.go('#/orders/' + o.id, { replace: true }), 400); }
+  });
   return { title: 'Order ' + o.id, crumb: 'Orders' };
 }
 

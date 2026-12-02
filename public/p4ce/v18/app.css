@@ -641,3 +641,23 @@ body.film #proto { display: none; }
 @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; scroll-behavior: auto !important; } }
 @media print { #scene, #marks, #bar, #proto { display: none !important; } body { background: #fff; color: #000; } .page { margin: 0 !important; padding: 0 !important; max-width: none; } }
 input[type=search]::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; }
+
+/* checkout and payment (temporary e-Transfer, see js/pay.js) */
+.sum { border-top: 1px solid var(--line); margin-top: 18px; }
+.sum > div { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 10px 0; border-bottom: 1px solid var(--line); font-size: var(--s3); }
+.sum .note { display: block; margin-top: 2px; }
+.sum + .total { border-top: 0; }
+.paywith .method { display: grid; grid-template-columns: 14px auto 1fr; gap: 12px; align-items: center; border: 1px solid var(--fg); padding: 14px 16px; margin: 4px 0 14px; }
+.paywith .method .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--fg); box-shadow: 0 0 0 3px var(--bg), 0 0 0 4px var(--fg); }
+.paywith .method .note { justify-self: end; text-align: right; }
+.paywith p + p { margin-top: 10px; }
+.payblock { border-top: 2px solid var(--fg); }
+dl.kv.pay dd { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+dl.kv.pay .big { font-size: var(--s4); letter-spacing: .02em; word-break: break-all; }
+.copy { font-family: var(--mono); font-size: var(--s1); letter-spacing: .12em; text-transform: uppercase; min-height: 32px; }
+.payblock .steps { display: block; margin: 20px 0 0 0; padding-left: 0; list-style: none; counter-reset: st; max-width: 62ch; }
+.payblock .steps li { counter-increment: st; display: grid; grid-template-columns: 34px 1fr; padding: 8px 0; }
+.payblock .steps li::before { content: counter(st, decimal-leading-zero); font-family: var(--mono); font-size: var(--s1); color: var(--dim); padding-top: 3px; }
+.sendcopy { margin-top: 24px; padding: 18px 20px; background: var(--field); max-width: 62ch; }
+.track { grid-template-columns: repeat(var(--n, 5), 1fr); }
+@media (max-width: 520px) { .track { grid-template-columns: 1fr; } .paywith .method { grid-template-columns: 14px 1fr; } .paywith .method .note { grid-column: 2; justify-self: start; text-align: left; } }

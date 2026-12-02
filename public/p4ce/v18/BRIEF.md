@@ -81,6 +81,24 @@ the product card `pcard` in `js/inside.js`; styles under "the store (inside)" in
 
 A device without WebGL 2 gets the earlier Cycles stills of the same rooms, with the same controls (`?still` forces it).
 
+## Paying by Interac e-Transfer (temporary, 2 Dec)
+
+Card processors have declined the business, so checkout takes Interac e-Transfer for now. All of it lives in
+`js/pay.js`; the bag and order pages only ask it for a quote, the instructions and to send.
+
+- **Bag:** subtotal, shipping and GST/HST by the province chosen (PST/QST off until the owner confirms), total, and a
+  Payment section naming e-Transfer as the only method. "Place order, pay by e-Transfer".
+- **Order page while unpaid:** "Awaiting payment", the amount, the address to send to and a reference
+  (PR6-XXXX-XXXX, no 0/O/1/I) each with Copy, four steps, a 48 hour hold, a split-payment note above the
+  CA$3,000 common bank limit, and "Email the order to PR6" (a prefilled email) unless an endpoint already received it.
+- **After payment:** a person matches the transfer by reference and confirms by email. The prototype panel's
+  "Payments: mark ... received" stands in. The first *paid* order is the qualifying one (card and nominations).
+- **Owner settings (marked [OWNER] in pay.js):** receiving email and Autodeposit, the orders inbox, a form service
+  endpoint (Formspree, Web3Forms, Basin) to send orders automatically, tax rates, shipping.
+- **Swapping to cards later:** add a `card` method beside `etransfer` in pay.js and set `PAY.method`.
+- **Limit of a static site:** the order status a member sees lives in their browser; the owner cannot change it from
+  here. Confirmation reaches the member by email until there is a backend.
+
 ## Palette (kit in place of the blueprint's)
 
 | Blueprint | Used here |

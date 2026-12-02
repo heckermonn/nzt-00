@@ -312,7 +312,7 @@ function renderProto() {
   }
   if (m) {
     const o = m.orders.find((x) => x.state < 4);
-    if (o) h.push(`<button data-p="advance" data-o="${o.id}">Fulfilment: move ${o.id} one step on</button>`);
+    if (o) h.push(o.pay && o.pay.status === 'awaiting' ? `<button data-p="advance" data-o="${o.id}">Payments: mark the e-Transfer for ${o.id} received</button>` : `<button data-p="advance" data-o="${o.id}">Fulfilment: move ${o.id} one step on</button>`);
     const codes = store.issuedCodes();
     if (codes.length) h.push('<p>Codes your nominees would receive by post (sign out to try one):</p>' + codes.map((c) => `<p><b>${fmtCode(c)}</b></p>`).join(''));
     h.push('<button data-p="out">Sign out</button>');

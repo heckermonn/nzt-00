@@ -192,17 +192,28 @@ export const store = {
   save() { write(); },
 
   // ------------------------------------------------------------ commerce
-  placeOrder(lines, total, address) {
+  // `q` is the quote from pay.js (subtotal, shipping, tax, total); `pay` is { method, ref }. An order waits for
+  // payment until a person confirms it (in the prototype, the panel's "mark payment received").
+  placeOrder(lines, q, address, pay) {
     const m = this.member(); if (!m) return null; if (address) m.address = address;
-    const id = 'PR6-' + String(26000 + (rnd(1)[0] % 9000));
+    const id = pay.ref;
     const first = m.orders.length === 0;
-    m.orders.unshift({ id, placed: now(), lines, total, inst: m.inst.name, po: (address && address.po) || '', state: 0, track: 'SAMPLE-' + code8() });
+    const o = { id, placed: now(), lines, subtotal: q.subtotal, ship: q.ship, tax: q.tax, taxName: q.taxName, total: q.total, inst: m.inst.name, po: (address && address.po) || '', address: { ...address }, state: 0, track: 'SAMPLE-' + code8(), pay: { ...pay, status: 'awaiting', sent: null } };
+    m.orders.unshift(o);
     m.cart = [];
-    if (first) { m.card = 'processing'; m.nominationsOpen = true; }
     audit('order.placed', { id }); write();
-    return { id, first };
+    return { id, first, order: o };
   },
-  advanceOrder(id) { const o = this.member().orders.find((x) => x.id === id); if (o && o.state < 4) { o.state++; if (o.state === 4 && this.member().card === 'processing') this.member().card = 'active'; write(); } },
+  orderSent(id, how) { const o = this.member().orders.find((x) => x.id === id); if (o && o.pay) { o.pay.sent = how; o.pay.sentAt = now(); write(); } },
+  // a first qualifying order is the first one that is paid for: only then are the card and the nominations made
+  markPaid(id) {
+    const m = this.member(), o = m.orders.find((x) => x.id === id); if (!o || !o.pay) return;
+    const firstPaid = !m.orders.some((x) => x !== o && (!x.pay || x.pay.status === 'received'));
+    o.pay.status = 'received'; o.pay.paidAt = now(); o.qualifying = firstPaid;
+    if (firstPaid) { m.card = 'processing'; m.nominationsOpen = true; }
+    audit('order.paid', { id }); write();
+  },
+  advanceOrder(id) { const o = this.member().orders.find((x) => x.id === id); if (o && o.pay && o.pay.status === 'awaiting') return this.markPaid(id); if (o && o.state < 4) { o.state++; if (o.state === 4 && this.member().card === 'processing') this.member().card = 'active'; write(); } },
 
   // ------------------------------------------------------------ nominations
   nominate(name, email, physical) {
