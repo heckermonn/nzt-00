@@ -16,7 +16,7 @@ export const PAY = {
 
   etransfer: {
     // [OWNER] the address that receives e-Transfers. Turn on Autodeposit for it at the bank, so no question is needed.
-    email: 'payments@[your-domain].ca',
+    email: 'payments@example.com',   // EXAMPLE for the proof of concept
     autodeposit: true,
     // only used when autodeposit is false; the answer is sent to the member by email, never shown on the site
     question: 'Your PR6 order reference, without the dashes',
@@ -29,7 +29,7 @@ export const PAY = {
   notify: {
     endpoint: '',                         // e.g. 'https://formspree.io/f/xxxxxxx'
     extra: {},                            // fields some services want, e.g. { access_key: '...' } for Web3Forms
-    to: 'orders@[your-domain].ca',        // the inbox that receives orders, also used for the email fallback
+    to: 'orders@example.com',           // EXAMPLE. the inbox that receives orders, also used for the email fallback
   },
 
   // [OWNER, confirm with an accountant] GST/HST by the province the order ships to. PST and QST are left off until
@@ -37,7 +37,7 @@ export const PAY = {
   tax: { charge: true, rates: { 'Ontario': ['HST', 0.13], 'Nova Scotia': ['HST', 0.14], 'New Brunswick': ['HST', 0.15], 'Newfoundland and Labrador': ['HST', 0.15], 'Prince Edward Island': ['HST', 0.15] }, other: ['GST', 0.05] },
 
   // [OWNER] shipping. A flat rate, free above a subtotal (null for never).
-  shipping: { flat: 0, freeOver: null, note: 'Shipping rate to be confirmed by PR6' },
+  shipping: { flat: 25, freeOver: 500, note: '' },   // EXAMPLE: CA$25 flat, free over CA$500
 };
 
 const round = (n) => Math.round(n * 100) / 100;
