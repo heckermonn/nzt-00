@@ -84,7 +84,7 @@ export async function atrium(app) {
       <footer class="foot">
         <p class="foot-mark">PR6</p>
         <nav aria-label="More"><a href="#/formulary">Shop</a><a href="#/archive">Account</a><a href="#/support">Support</a><a href="#/compass/index">Reading guide</a><a href="#/passage/again">Watch the film again</a></nav>
-        <p class="note">${LABEL_LINE} Names, prices and statuses in this prototype are sample data.</p>
+        <p class="note">${LABEL_LINE}${store.remote ? '' : ' Names, prices and statuses in this prototype are sample data.'}</p>
       </footer>
     </div>
   </div>`;
@@ -517,7 +517,8 @@ export async function order(app) {
         <section class="paywith"><h2>Payment</h2><div class="method" aria-current="true"><span class="dot" aria-hidden="true"></span><b>${method().label}</b><span class="note">The only way to pay for now</span></div><div id="paynote">${method().checkout(quote(total, a.prov))}</div></section>
         <label class="check" style="margin-top:26px"><input type="checkbox" id="ack"><span>I have read the label statement for each item: ${LABEL_LINE}</span></label><p class="err" id="ack-e" role="alert"></p>
         <div class="actions"><button class="btn" type="submit" id="place">Place order, pay by ${method().short}</button><a class="link" href="#/formulary">Keep shopping</a></div>
-        <p class="sample">PROTOTYPE. Nothing ships from this preview. In the live service a person checks every item against its record and confirms the payment before anything is packed.</p></form></div>`;
+        <p class="err" id="place-e" role="alert"></p>
+        ${store.remote ? '<p class="note">A person checks every item against its record and confirms the payment before anything is packed.</p>' : '<p class="sample">PROTOTYPE. Nothing ships from this preview. In the live service a person checks every item against its record and confirms the payment before anything is packed.</p>'}</form></div>`;
     $('#prov', view).addEventListener('change', (e) => { $('#totals', view).innerHTML = totals(e.target.value); $('#paynote', view).innerHTML = method().checkout(quote(total, e.target.value)); });
     $('#f', view).addEventListener('submit', async (e) => {
       e.preventDefault(); const g = (id) => $('#' + id, view).value.trim();
@@ -528,7 +529,8 @@ export async function order(app) {
       if (blocked.length) { $('#ack-e', view).textContent = `${blocked.map((l) => l.r.name).join(', ')} can no longer be ordered. Remove it to continue.`; return; }
       if (good.includes(false) || !g('prov') || !$('#ack', view).checked) { const bad = $('[aria-invalid=true]', view); if (bad) bad.focus(); return; }
       const btn = $('#place', view); btn.disabled = true; btn.textContent = 'Placing your order';
-      const res = store.placeOrder(lines.map(({ r, ...l }) => ({ ...l, name: r.name })), quote(total, g('prov')), { line: g('line'), city: g('city'), postal: g('postal').toUpperCase(), prov: g('prov'), po: g('po') }, { method: PAY.method, ref: reference() });
+      const res = await store.placeOrder(lines.map(({ r, ...l }) => ({ ...l, name: r.name })), quote(total, g('prov')), { line: g('line'), city: g('city'), postal: g('postal').toUpperCase(), prov: g('prov'), po: g('po') }, { method: PAY.method, ref: reference() });
+      if (!res || res.error) { btn.disabled = false; btn.textContent = `Place order, pay by ${method().short}`; $('#place-e', view).textContent = (res && res.error) || 'The order could not be placed. Try again.'; return; }
       if ((await notify(res.order, m)) === 'sent') store.orderSent(res.id, 'auto');
       app.chrome(); app.sfx('tap'); app.go('#/orders/' + res.id);
     });
@@ -651,20 +653,20 @@ export async function nominations(app) {
     'An invitation you withdraw before it is opened returns to your allowance. Once opened, it stays counted, whatever the outcome.',
   ].map((t) => `<li><div class="row plain"><span class="t" style="font-size:var(--s3)">${t}</span></div></li>`).join('')}</ul></section></div>`;
     const f = $('#f', view);
-    if (f) f.addEventListener('submit', (e) => {
+    if (f) f.addEventListener('submit', async (e) => {
       e.preventDefault(); const nm = $('#nname', view).value.trim(), em = $('#nemail', view).value.trim();
       const good = [setErr(view, 'nname', nm.length < 2 ? 'Enter their full name.' : ''), setErr(view, 'nemail', /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em) ? (em.toLowerCase() === m.email ? 'You cannot nominate yourself.' : '') : 'Enter their email address.')];
       $('#und-e', view).textContent = $('#und', view).checked ? '' : 'Please confirm you understand this.';
       if (good.includes(false) || !$('#und', view).checked) { const bad = $('[aria-invalid=true]', view); if (bad) bad.focus(); return; }
-      const r = store.nominate(nm, em, $('#phys', view).checked); app.proto(); app.sfx('tap');
+      const r = await store.nominate(nm, em, $('#phys', view).checked); app.proto(); app.sfx('tap');
       draw(r ? `An invitation for ${esc(nm)} has been issued. They will hear from PR6.` : 'That nomination could not be issued.');
       const h = $('h1', view); h.tabIndex = -1; h.focus();
     });
   };
-  view.addEventListener('click', (e) => {
+  view.addEventListener('click', async (e) => {
     const ask = e.target.closest('[data-ask]'), yes = e.target.closest('[data-yes]'), no = e.target.closest('[data-no]');
     if (ask) { const box = ask.parentElement; box.innerHTML = `<span class="small">Withdraw it? This cannot be undone.</span><button class="link small" type="button" data-yes="${ask.dataset.ask}">Withdraw</button><button class="link small" type="button" data-no>Keep it</button>`; $('[data-yes]', box).focus(); }
-    if (yes) { store.revoke(yes.dataset.yes); app.proto(); draw('The invitation has been withdrawn.'); }
+    if (yes) { await store.revoke(yes.dataset.yes); app.proto(); draw('The invitation has been withdrawn.'); }
     if (no) draw();
   });
   draw();
@@ -693,12 +695,13 @@ export async function support(app) {
         <dt>Your data</dt><dd>You can ask to see, correct or delete what PR6 holds about you.</dd>
         <dt>Complaints</dt><dd>Nothing about membership or its discretion limits your right to complain, to report a safety concern to a regulator, or to take professional advice.</dd>
         <dt>Health questions</dt><dd>PR6 does not give dosing, treatment or regimen guidance. Support can point you to the right kind of professional.</dd></dl></section></div>`;
-    $('#f', view).addEventListener('submit', (e) => {
+    $('#f', view).addEventListener('submit', async (e) => {
       e.preventDefault(); const msg = $('#msg', view).value.trim(), em = m ? m.email : $('#semail', view).value.trim();
       const good = [m ? true : setErr(view, 'semail', /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em) ? '' : 'Enter an email address we can reply to.')];
       $('#msg-e', view).textContent = msg.length < 8 ? 'Tell us a little more, so the right person can help.' : '';
       if (good.includes(false) || msg.length < 8) return;
-      const t = store.ticket($('#topic', view).value, msg); app.sfx('tap');
+      const t = await store.ticket($('#topic', view).value, msg, em); app.sfx('tap');
+      if (t.error) { $('#msg-e', view).textContent = t.error; return; }
       draw({ ref: t.ref, to: em }); const h = $('h1', view); h.tabIndex = -1; h.focus(); window.scrollTo(0, 0);
     });
   };
@@ -722,7 +725,7 @@ export async function account(app) {
       <div class="actions"><button class="btn ghost" type="button" id="dl">Download my data</button><a class="link" href="#/support?topic=privacy">Ask for my data to be deleted</a></div></section>
     <section><h2>Card</h2><p>${CARD[m.card]}. Losing the card never locks you out. <a href="#/support?topic=card">Report a lost card or ask for a replacement</a>.</p></section>
     <div class="actions" style="margin-top:52px"><button class="btn ghost" type="button" id="out">Sign out</button></div></div>`;
-  $('#pf', view).addEventListener('submit', async (e) => { e.preventDefault(); const v = $('#npass', view).value; if (!setErr(view, 'npass', v.length < 10 ? 'Use at least 10 characters.' : '')) return; await store.setPassword(v); $('#npass', view).value = ''; $('#pf-ok', view).textContent = 'Password changed.'; });
+  $('#pf', view).addEventListener('submit', async (e) => { e.preventDefault(); const v = $('#npass', view).value; if (!setErr(view, 'npass', v.length < 10 ? 'Use at least 10 characters.' : '')) return; const r = await store.setPassword(v); if (r && r.ok === false) { setErr(view, 'npass', r.message || 'The password could not be changed.'); return; } $('#npass', view).value = ''; $('#pf-ok', view).textContent = 'Password changed.'; });
   view.addEventListener('change', (e) => {
     if (e.target.name === 'amotion') { store.setPref('motion', e.target.value); app.chrome(); }
     if (e.target.id === 'cc') { m.compassConsent = e.target.checked; if (!m.compassConsent) m.compass = null; store.save(); }

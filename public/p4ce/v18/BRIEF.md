@@ -269,3 +269,11 @@ real phone: frame rate, texture memory and the look of the tone curve on a phone
 
 Fonts are free stand-ins (see `fonts/LICENCE.txt`): FreeSans for Helvetica Neue, DejaVu Sans Mono for Menlo, FreeSerif
 for the serif voice.
+
+## Member database (Dec 8 2026)
+
+With `js/config.js` filled in, v18 runs on Supabase instead of this browser: invitation codes are checked by the
+database, applying creates the account and the application together, staff review and confirm payments on
+`admin.html`, and orders are priced in the database. The door ritual and the Keeper stay in the browser. Schema,
+setup steps and the flow: `supabase/README.md`. With `config.js` empty (or `?local` in the address) everything works
+as the prototype did, including the prototype panel.

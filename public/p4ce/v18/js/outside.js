@@ -56,10 +56,13 @@ export async function entry(app) {
       if (pending) {
         const r = await store.openApplication(pending, $('#aemail', view).value, $('#apass', view).value);
         if (!ok()) return;
-        if (!r.ok) return setErr(view, 'apass', 'That email and password do not match the application on this invitation.');
+        if (!r.ok) return setErr(view, 'apass', r.message && !/invalid login/i.test(r.message) ? r.message : 'That email and password do not match the application on this invitation.');
+        if (r.member) return app.go('#/atrium');
         return app.go(resume(r.inv));
       }
-      const r = store.validate(code.value);
+      const r = await store.validate(code.value);
+      if (!ok()) return;
+      if (!r.ok && r.reason === 'server') return setErr(view, 'code', r.message);
       if (!r.ok) {
         app.sfx('deny');
         if (r.reason === 'unknown' && ++tries >= 5) { tries = 0; holdUntil = Date.now() + 30000; }
@@ -356,7 +359,7 @@ export async function apply(app) {
         <p>We use your name, work email and the institution details above to verify this application and to write to you about it. We may contact the institution and the person you named to confirm them. Your answer to the Keeper, if you gave one, is kept with the application and is not used in the review.</p>
         <p>We do not ask for a mailing address here. We ask only when something is being sent to you.</p>
         <p>You can ask to see, correct or delete what we hold at any time through Support. Applications that are not approved are deleted after [retention period, to be confirmed].</p></div></details>
-      <div class="actions"><button class="btn" type="submit">Submit application</button><a class="link" href="#/support">Ask a question first</a></div>
+      <div class="actions"><button class="btn" type="submit" id="send">Submit application</button><a class="link" href="#/support">Ask a question first</a></div>
     </form></div>`;
   const f = $('#f', view);
   f.addEventListener('submit', async (e) => {
@@ -378,43 +381,78 @@ export async function apply(app) {
     $('#elig-e', view).textContent = v('age').checked && v('region').checked && v('ruo').checked ? '' : 'All three eligibility statements must be true to apply.';
     $('#terms-e', view).textContent = v('terms').checked ? '' : 'Please read the privacy notice and agree to the application terms.';
     if (good.includes(false) || $('#elig-e', view).textContent || $('#terms-e', view).textContent) { const bad = $('[aria-invalid=true]', f) || $('.err:not(:empty)', f); if (bad) bad.focus ? bad.focus() : bad.scrollIntoView(); return; }
+    const send = $('#send', view); send.disabled = true; send.textContent = 'Sending';
     const r = await store.apply({ name: v('name').value, email, password: v('password').value, passkey: v('passkey').checked, interests: $('#interests', view).value.trim(), consents: { terms: true, compass: v('compass').checked, ruo: true, at: Date.now() },
       inst: { name: v('inst').value.trim(), type: v('itype').value, dept: v('dept').value.trim(), role: v('role').value.trim(), site: v('isite').value.trim(), ref: v('ref').value.trim(), use: v('use').value.trim() } });
-    if (r.ok && ok()) { app.proto(); app.go('#/status'); }
+    send.disabled = false; send.textContent = 'Submit application';
+    if (!ok()) return;
+    if (!r.ok) { $('#terms-e', view).textContent = r.message || 'The application could not be sent. Try again.'; $('#terms-e', view).scrollIntoView({ block: 'center' }); return; }
+    app.proto(); app.go('#/status');
   });
   return { title: 'Application', tick: (t) => app.soundTick(t) };
 }
 
 // ---------------------------------------------------------------------------------------------- A07 review status
 export async function status(app) {
+  if (store.remote) await store.reload();          // a decision may have been made since this page was last opened
   const inv = store.invitation(), a = store.application(), ok = app.live(), view = app.view;
+  if (store.member()) { app.go('#/atrium'); return null; }
   if (!a || !['applied', 'approved'].includes(inv.state)) { app.go(resume(inv)); return null; }
   if (a.status === 'approved') { app.go('#/offer'); return null; }
   app.amb('city');
   if (app.world) app.world.setDoors(store.doors());
   await doorPane(app, inv); if (!ok()) return null;
   const declined = a.status === 'declined';
+  const live = store.remote, signed = live && await store.signedIn();
+  if (!ok()) return null;
+  const confirm = live && !a.confirmed ? `<p class="notice" role="status"><strong>Confirm your email.</strong> We sent a link to ${esc(a.signin || a.email)}. Open it to confirm the address; the review starts once it is confirmed. ${signed ? '' : 'Then come back here with your invitation code and password.'}</p>` : '';
+  const docs = live ? `<section><h2>Documents</h2>
+      <p>Optional, and it can speed the review: a letter on institution letterhead, a staff card, or a purchasing authorisation. PDF or a photo, up to 10 MB. Only you and the reviewers can open it.</p>
+      ${signed ? `<ul class="rows" id="docs"></ul><form id="df" novalidate><div class="field"><label for="doc">Add a document</label><input id="doc" type="file" accept="application/pdf,image/jpeg,image/png,image/webp" aria-describedby="doc-e"><p class="err" id="doc-e" role="alert"></p></div>
+        <div class="actions"><button class="btn ghost" type="submit">Upload</button><span class="note" id="df-ok" role="status"></span></div></form>`
+    : '<p class="note">Sign in to this application (your invitation code, then your email and password) to add one.</p>'}</section>` : '';
   view.innerHTML = `<div class="page">
-    <header><p class="label">Reference ${a.ref}</p>
+    <header>${a.ref ? `<p class="label">Reference ${a.ref}</p>` : ''}
       <h1 class="title">${declined ? 'Not approved at this time.' : 'Your institution is being verified.'}</h1>
       <p class="lead">${declined
     ? 'The reviewer could not confirm the institution or one of the eligibility criteria. It is a decision about this application, not about you.'
     : 'A person confirms the institution, your role there and the research described, and may write to the contact you named. The Formulary and its prices stay closed until that is done. We aim to answer within about 14 days.'}</p></header>
     ${a.inst ? `<section><h2>Institution on this application</h2><dl class="kv"><dt>Institution</dt><dd>${esc(a.inst.name)}<span class="note">${esc(a.inst.type)}</span></dd><dt>Department</dt><dd>${esc(a.inst.dept)}</dd><dt>Role</dt><dd>${esc(a.inst.role)}</dd><dt>Website</dt><dd>${esc(a.inst.site)}</dd><dt>Confirming contact</dt><dd>${esc(a.inst.ref)}</dd><dt>Research</dt><dd>${esc(a.inst.use)}</dd><dt>Verification</dt><dd>${declined ? 'Not confirmed' : 'In progress'}</dd></dl></section>` : ''}
+    ${confirm}
     ${declined ? `<p class="notice">If something we relied on is wrong, say so and a different reviewer will look again. <a href="#/support">Ask for a correction</a>.</p>` : ''}
     <section><h2>Record</h2><ul class="rows">${a.updates.slice().reverse().map((u) => `<li><div class="row plain"><span class="t" style="font-size:var(--s3)">${esc(u.what)}</span><span class="m">${fmtTime(u.t)}</span></div></li>`).join('')}</ul>
-      <p class="note" style="margin-top:14px">We will write to ${esc(a.email)} when there is a decision. You can come back to this page with your invitation code and the password you chose.</p></section>
+      <p class="note" style="margin-top:14px">We will write to ${esc(a.email)} when there is a decision. You can come back to this page with your invitation code and the password you chose.</p>
+      ${live ? '<div class="actions"><button class="btn ghost" type="button" id="again">Check for a decision</button></div>' : ''}</section>
+    ${docs}
     <section><h2>Contact email</h2>
       <form id="cf" novalidate>${field('nemail', 'Change the address we write to', `type="email" autocomplete="email" value="${esc(a.email)}"`)}
         <div class="actions"><button class="btn ghost" type="submit">Update email</button><span class="note" id="cf-ok" role="status"></span></div></form></section>
     <section><h2>Questions</h2><p>A person answers support requests, usually within two business days. <a href="#/support">Contact support</a>.</p>
       <p class="note">Your details are used only for this review. You can ask to see, correct or delete them at any time.</p></section>
   </div>`;
-  $('#cf', view).addEventListener('submit', (e) => {
+  $('#cf', view).addEventListener('submit', async (e) => {
     e.preventDefault(); const v = $('#nemail', view).value.trim();
     if (!setErr(view, 'nemail', /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(v) ? '' : 'Enter an email address we can write to.')) return;
-    store.updateContact(v); $('#cf-ok', view).textContent = 'Updated.';
+    const r = await store.updateContact(v);
+    if (r && r.ok === false) return setErr(view, 'nemail', live && !signed ? 'Sign in to this application to change it.' : r.message);
+    $('#cf-ok', view).textContent = 'Updated.';
   });
+  const again = $('#again', view);
+  if (again) again.addEventListener('click', async () => { again.disabled = true; again.textContent = 'Checking'; await store.reload(); if (!ok()) return; const b = store.application(); if (store.member()) return app.go('#/atrium'); if (b && b.status === 'approved') return app.go('#/offer'); app.go('#/status', { replace: true }); });
+  const listDocs = async () => { const el = $('#docs', view); if (!el) return; const d = await store.documents(); if (!ok()) return; el.innerHTML = d.map((x) => `<li><div class="row plain"><span class="t" style="font-size:var(--s3)">${esc(x.name)}</span><span class="m">${fmtTime(x.t)}</span></div></li>`).join(''); };
+  const df = $('#df', view);
+  if (df) {
+    listDocs();
+    df.addEventListener('submit', async (e) => {
+      e.preventDefault(); const file = $('#doc', view).files[0]; setErr(view, 'doc', ''); $('#df-ok', view).textContent = '';
+      if (!file) return setErr(view, 'doc', 'Choose a file first.');
+      if (file.size > 10485760) return setErr(view, 'doc', 'That file is larger than 10 MB.');
+      $('#df-ok', view).textContent = 'Uploading';
+      const r = await store.uploadDocument(file); if (!ok()) return;
+      if (!r.ok) { $('#df-ok', view).textContent = ''; return setErr(view, 'doc', r.message || 'The upload did not go through.'); }
+      $('#doc', view).value = ''; $('#df-ok', view).textContent = 'Added.'; listDocs();
+    });
+  }
   return { title: 'Review status', tick: (t) => app.soundTick(t) };
 }
 
@@ -453,10 +491,10 @@ export async function offer(app) {
     <section><h2>What acceptance records</h2>${offerFacts(inv)}</section>
     <section><h2>Founding rights</h2>${offerRights()}</section>
     <section><h2>Acceptance</h2>${offerForm()}</section></div>`;
-    $('#f', view).addEventListener('submit', (e) => {
+    $('#f', view).addEventListener('submit', async (e) => {
       e.preventDefault(); const f = e.target;
       if (!f.elements.t1.checked || !f.elements.t2.checked) { $('#acc-e', view).textContent = 'Both statements need your agreement to accept.'; return; }
-      const m = store.acceptOffer(); if (!m) return;
+      const m = await store.acceptOffer(); if (!ok()) return; if (!m) { $('#acc-e', view).textContent = 'The offer could not be accepted. It may have lapsed: contact support.'; return; }
       app.proto(); app.sfx('key');
       view.innerHTML = `<div class="page"><header><h1 class="title" tabindex="-1">Welcome, ${esc(m.name.split(/\s+/)[0])}.</h1><p class="note">Admitted ${fmtDate(m.admitted)}.</p></header>
       <p class="lead">Your member number</p><p class="display mono" style="margin:10px 0 18px;font-size:clamp(34px,5vw,64px)">${fmtId(m.id)}</p>
@@ -492,8 +530,8 @@ export async function offer(app) {
   f.addEventListener('submit', async (e) => {
     e.preventDefault(); if (done) return;
     if (!f.elements.t1.checked || !f.elements.t2.checked) { $('#acc-e', view).textContent = 'Both statements need your agreement to accept. The door has a bolt for each.'; return; }
-    const m = store.acceptOffer(); if (!m) return;
-    done = true; app.proto(); sheet.hidden = true;
+    done = true;
+    const m = await store.acceptOffer(); if (!ok()) return; if (!m) { done = false; $('#acc-e', view).textContent = 'The offer could not be accepted. It may have lapsed: contact support.'; return; } app.proto(); sheet.hidden = true;
     // the camera goes to the plate, and the number is struck into it one figure at a time
     const id = fmtId(m.id);
     await app.scene({ layout: 'full', theme: 'outside', shot: 'plate', arg: side, dur: 1.5 }); if (!ok()) return;
@@ -529,12 +567,26 @@ export async function offer(app) {
 // ---------------------------------------------------------------------------------------------- returning member
 export async function signIn(app) {
   const ok = app.live(), view = app.view;
-  if (store.member()) { app.go('#/atrium'); return null; }
+  if (store.member() && !store.recovering) { app.go('#/atrium'); return null; }
   app.amb('city');
   if (app.world) app.world.setDoors({ L: 'shen', R: 'ouroboros' });
   await app.scene({ layout: 'full', theme: 'outside', shot: 'front', frame: 'wide', tiles: ['medL_shen', 'medR_ouroboros'], view: frontView(app), dur: 1.4, setup: (S) => { alleyLight(S); S.expo = 0.5; S.vig = 0.9; S.rain = 0.7; } });
   if (!ok()) return null;
   scrim(1);
+  if (store.recovering) {
+    // arrived from a password-reset email: choose the new password here
+    view.innerHTML = `<section class="front"><h1>Choose a new password.</h1>
+      <form id="rf" novalidate>${field('npass', 'New password', 'type="password" autocomplete="new-password" minlength="10"', 'At least 10 characters.')}
+        <div class="actions"><button class="btn" type="submit">Save and sign in</button></div></form></section>`;
+    $('#rf', view).addEventListener('submit', async (e) => {
+      e.preventDefault(); const v = $('#npass', view).value;
+      if (!setErr(view, 'npass', v.length < 10 ? 'Use at least 10 characters.' : /^\d[\d\s]*$/.test(v) ? 'A password made only of digits is too easy to guess.' : '')) return;
+      const r = await store.finishRecovery(v); if (!ok()) return;
+      if (!r.ok) return setErr(view, 'npass', r.message);
+      app.go(r.member ? '#/atrium' : r.applicant ? resume(store.invitation()) : '#/');
+    });
+    return { title: 'New password', tick: (t, dt, mo) => { app.lamp('tube', mo ? flicker(t) : 1); app.soundTick(t); }, leave: () => scrim(0) };
+  }
   view.innerHTML = `<section class="front">
     <h1>Welcome back.</h1>
     <form id="f" novalidate>
@@ -549,10 +601,20 @@ export async function signIn(app) {
     e.preventDefault(); setErr(view, 'email', ''); setErr(view, 'password', '');
     const r = await store.signIn($('#email', view).value, $('#password', view).value);
     if (!ok()) return;
-    if (!r.ok) return r.reason === 'member-number' ? setErr(view, 'email', 'A member number identifies you; it does not sign you in. Use the email you applied with.') : setErr(view, 'password', 'That email and password do not match a member.');
+    if (!r.ok) return r.reason === 'member-number' ? setErr(view, 'email', 'A member number identifies you; it does not sign you in. Use the email you applied with.') : r.reason === 'server' ? setErr(view, 'password', r.message) : setErr(view, 'password', 'That email and password do not match a member.');
+    if (r.applicant) return app.go(resume(r.inv));
+    if (r.staff) { $('#msg', view).innerHTML = 'Signed in as staff. Reviews and payments are in <a href="admin.html">the admin page</a>.'; return; }
     let next = '#/atrium'; try { next = sessionStorage.getItem('pr6.next') || next; sessionStorage.removeItem('pr6.next'); } catch (e2) { /* ignore */ }
     app.go(next);
   });
-  $('#forgot', view).addEventListener('click', () => { $('#msg', view).textContent = 'In the live service a recovery link goes to your verified email. The metal card is never needed to recover an account. In this prototype, use Reset in the prototype controls.'; });
+  $('#forgot', view).addEventListener('click', async () => {
+    if (store.remote) {
+      const em = $('#email', view).value.trim();
+      if (!setErr(view, 'email', /^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(em) ? '' : 'Enter your email first, then choose Forgot password.')) return;
+      const r = await store.forgot(em); if (!ok()) return;
+      $('#msg', view).textContent = r.ok ? `If ${em} belongs to a member or an applicant, a link to choose a new password is on its way. The card is never needed.` : r.message;
+      return;
+    }
+    $('#msg', view).textContent = 'In the live service a recovery link goes to your verified email. The metal card is never needed to recover an account. In this prototype, use Reset in the prototype controls.'; });
   return { title: 'Sign in', tick: (t, dt, mo) => { app.lamp('tube', mo ? flicker(t) : 1); app.soundTick(t); }, leave: () => scrim(0) };
 }
