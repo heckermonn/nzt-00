@@ -49,6 +49,9 @@ export async function atrium(app) {
   if (first) { m.seenAtrium = true; store.save(); app.sfx('arrive'); }
   const narrow = app.narrow(), listed = SERIES.map((x) => x.items[0]).filter(canOrder), o = m.orders[0];
   const cart = m.cart.reduce((s, l) => s + l.qty, 0), I = INSIGNIA[m.lineage];
+  // The Walk: a first-time or browsing member scrolls down the Atrium through the story before the store. Someone with
+  // something in hand (a bag, an order on its way) goes straight to the store, as does anyone without the 3D world.
+  const walk = !cart && !(o && o.state < 4) && !!app.world && !!app.shots;
   const cell = (href, k, v, d) => `<a class="ycell" href="${href}"><span class="label">${k}</span><span class="yv">${v}</span><span class="yd">${d}</span></a>`;
   view.innerHTML = `<div class="home">
     <section class="hero">
@@ -59,15 +62,16 @@ export async function atrium(app) {
       </div>
       <button class="hero-cue" type="button" id="cue"><span>The store</span><i aria-hidden="true"></i></button>
     </section>
+    ${walk ? WALK_HTML() : ''}
     <div class="home-body" id="store">
       <section class="hsec">
         <header class="sec-h"><div><p class="label">One from each Series</p><h2>From the Formulary</h2></div><a class="more" href="#/formulary">Shop all ${ALL.length}</a></header>
         <div class="rail" tabindex="0" role="group" aria-label="One from each Series">${listed.map((r) => pcard(r, { series: 1 })).join('')}</div>
       </section>
-      <section class="hsec">
+      ${walk ? '' : `<section class="hsec">
         <header class="sec-h"><div><p class="label">The Formulary</p><h2>Nine Series</h2></div></header>
         <ol class="sgrid">${SERIES.map((s) => `<li><a class="stile" href="#/formulary/${s.c}"><img src="assets/vials/${s.items[0].id}.webp" width="456" height="760" alt="" loading="lazy" decoding="async"><span class="sg-n">${s.c}</span><span class="sg-t">${s.f}</span><span class="sg-d">${s.items.length} compounds</span></a></li>`).join('')}</ol>
-      </section>
+      </section>`}
       <section class="hsec">
         <header class="sec-h"><div><p class="label">Yours</p><h2>Your account</h2></div></header>
         <div class="yours">
@@ -89,9 +93,78 @@ export async function atrium(app) {
     </div>
   </div>`;
   $('#cue', view).addEventListener('click', () => $('#store', view).scrollIntoView({ behavior: app.motion() ? 'smooth' : 'auto', block: 'start' }));
+  const W = walk ? walker(app, view) : null;
   return {
     title: 'Home', crumb: '', noFocus: first,
+    tick: W ? W.tick : undefined, leave: W ? W.leave : undefined,
     resize: () => { if (app.narrow() !== narrow) app.go('#/atrium'); else if (app.stage) app.stage.viewA = vf(app.stage); },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------- The Walk (home)
+// Four short chapters between the hero and the store. The page scrolls normally (nothing is held or hijacked); how far
+// the member has read moves the camera down the Atrium, past the piers, until it turns towards the water and the light at
+// the far end. Points are in the Atrium's own frame (Blender metres, z up): p where the camera stands, t what it looks at.
+const WALK = [
+  { p: [0, -4, 1.7], t: [0, 74, 13] },
+  { p: [0, 10, 2.2], t: [0, 74, 15] },
+  { p: [-3, 24, 2.8], t: [-8, 74, 12] },
+  { p: [-6, 36, 3.2], t: [-10, 74, 9] },
+  { p: [-5, 46, 3.4], t: [16, 74, 6] },
+];
+const WALK_HTML = () => `<div class="walk" id="walk">
+      <section class="ch" data-side="l"><div class="ch-in">
+        <p class="label">01 · The practice of progress</p>
+        <h2>Progress is a practice.</h2>
+        <p>PR6 keeps one short formulary for laboratories that work carefully. Every record is named plainly, measured, and sent only to the institution that ordered it.</p>
+      </div></section>
+      <section class="ch" data-side="r"><div class="ch-in">
+        <p class="label">02 · Measured</p>
+        <h2>Every lot, on the record.</h2>
+        <p>Each record gives its form, its strength and its lot. The certificate of analysis for a lot sits beside it, so what arrives can be checked against what was ordered.</p>
+        <dl class="ch-figs"><div><dt>Compounds</dt><dd>${ALL.length}</dd></div><div><dt>Strengths</dt><dd>${ALL.reduce((n, r) => n + r.sizes.length, 0)}</dd></div><div><dt>Priced in</dt><dd>CAD</dd></div></dl>
+      </div></section>
+      <section class="ch" data-side="l"><div class="ch-in">
+        <p class="label">03 · The Formulary</p>
+        <h2>Nine Series, one cabinet.</h2>
+        <ol class="ch-series">${SERIES.map((x) => `<li><a href="#/formulary/${x.c}"><i style="--tone:${x.tone}"></i><span class="n">${x.c}</span><span class="f">${x.f}</span><span class="d">${x.items.length}</span></a></li>`).join('')}</ol>
+      </div></section>
+      <section class="ch" data-side="r"><div class="ch-in">
+        <p class="label">04 · For institutions</p>
+        <h2>Opened one institution at a time.</h2>
+        <p>Accounts are verified before the shop opens: the institution, the department and a contact who confirms it. Orders ship to the institution, never to a home.</p>
+        <p class="note">${LABEL_LINE}</p>
+        <a class="btn" href="#/formulary">Enter the Formulary</a>
+      </div></section>
+    </div>`;
+function walker(app, view) {
+  const W3 = app.world, el = $('#walk', view), chs = $$('.ch', el);
+  const home = app.shots.pose('atrium', null, 'full'), fov0 = home.fov, fov1 = home.fov * 0.86;
+  const cr = (a, b, c, d, t) => { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3); };
+  const along = (key, u) => {
+    const n = WALK.length - 1, x = Math.min(n - 1e-6, Math.max(0, u * n)), i = Math.floor(x), f = x - i;
+    const P = (j) => WALK[Math.max(0, Math.min(n, j))][key];
+    const e = f * f * (3 - 2 * f) * 0.35 + f * 0.65;                    // a little rest at each chapter
+    return [0, 1, 2].map((q) => cr(P(i - 1)[q], P(i)[q], P(i + 1)[q], P(i + 2)[q], e));
+  };
+  let u = 0, goal = 0, moved = false;
+  const read = () => {
+    const r = el.getBoundingClientRect(), span = Math.max(1, r.height + innerHeight * 0.4);
+    goal = Math.min(1, Math.max(0, (innerHeight * 0.92 - r.top) / span));
+    if (!moved && scrollY > 4) { moved = true; if (W3.flying()) W3.halt(); }
+  };
+  addEventListener('scroll', read, { passive: true }); read();
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) e.target.classList.add('in'); }), { threshold: 0.3 }) : null;
+  chs.forEach((c) => (io ? io.observe(c) : c.classList.add('in')));
+  const P = new W3.cam.p.constructor(), T = new W3.cam.p.constructor();
+  return {
+    tick: (t, dt, mo) => {
+      if (!moved || W3.flying()) return;
+      u = mo ? u + (goal - u) * (1 - Math.exp(-dt * 5)) : goal;
+      W3.pt('atrium', along('p', u), P); W3.pt('atrium', along('t', u), T);
+      W3.cam.p.copy(P); W3.cam.t.copy(T); W3.cam.fov = fov0 + (fov1 - fov0) * u;
+    },
+    leave: () => { removeEventListener('scroll', read); if (io) io.disconnect(); },
   };
 }
 
