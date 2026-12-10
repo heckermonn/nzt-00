@@ -3,17 +3,17 @@
 // for the baked light (formulary.py slot(), dims in the room's manifest). They are real geometry, drawn as two instanced
 // meshes (all the solid parts, then all the glass), lit by a small path-traced panorama of what a vial sees. Each carries
 // its own record's printed label (one atlas, eight records to a row, in catalogue order).
-// The record being read lifts a little and turns slowly on its foot. The glass doors are frosted with condensation; a
+// The record being read lifts a little and turns a quarter to face the reader; its neighbours dim. The glass doors are frosted with condensation; a
 // door clears from the middle out, along the grain of the frost (never as a fade), when its bay is the one in hand.
 import * as THREE from 'three';
 import { SERIES, ALL } from './catalog.js';
 const toneLin = (h) => [1, 3, 5].map((k) => { const c = parseInt(h.slice(k, k + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 
 const VS = /* glsl */`
-attribute float part; attribute vec4 iCell; attribute vec3 iCap; attribute float iFoot;
-varying vec3 vW; varying vec3 vN; varying vec3 vO; varying vec2 vUv; varying float vPart; varying vec4 vCell; varying vec3 vCap; varying float vFoot;
+attribute float part; attribute vec4 iCell; attribute vec3 iCap; attribute float iFoot, iDim;
+varying vec3 vW; varying vec3 vN; varying vec3 vO; varying vec2 vUv; varying float vPart; varying vec4 vCell; varying vec3 vCap; varying float vFoot; varying float vDim;
 void main(){
-  vUv = uv; vPart = part; vO = position; vCell = iCell; vCap = iCap; vFoot = iFoot;
+  vUv = uv; vPart = part; vO = position; vCell = iCell; vCap = iCap; vFoot = iFoot; vDim = iDim;
   vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); vW = w.xyz;
   vN = normalize(mat3(modelMatrix) * mat3(instanceMatrix) * normal);
   gl_Position = projectionMatrix * viewMatrix * w;
@@ -28,7 +28,7 @@ vec3 env(vec3 d, float lod){ vec3 c = textureLod(tEnv, envUv(d), max(lod, 5. * s
 vec3 irr(vec3 d){ vec3 c = texture2D(tEnvD, envUv(d)).rgb; return c * c * 8.; }`;
 
 const SOLID_FS = (COMMON) => /* glsl */`
-varying vec3 vW; varying vec3 vN; varying vec3 vO; varying vec2 vUv; varying float vPart; varying vec4 vCell; varying vec3 vCap; varying float vFoot;
+varying vec3 vW; varying vec3 vN; varying vec3 vO; varying vec2 vUv; varying float vPart; varying vec4 vCell; varying vec3 vCap; varying float vFoot; varying float vDim;
 uniform sampler2D tLabels; uniform float uHaze, uS;
 ${COMMON}
 ${ENV}
@@ -71,7 +71,7 @@ void main(){
     col = a * E * fibre + (back ? vec3(0.) : env(r, 4.6) * (.015 + .2 * fr));
   }
   // close to the rack the neighbours and the tier take some of the light
-  col *= mix(.8, 1., smoothstep(0., .3, vW.y - vFoot));
+  col *= mix(.8, 1., smoothstep(0., .3, vW.y - vFoot)) * vDim;   // the rest of the bay steps back while one record is read
   col = mix(col, uFogC, uHaze);
   gl_FragColor = vec4(finish(col, dist), 1.);
 }`;
@@ -114,7 +114,7 @@ varying vec3 vW; varying vec2 vUv;
 void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
 const DOOR_FS = (COMMON) => /* glsl */`
 varying vec3 vW; varying vec2 vUv;
-uniform float uFrost, uHaze, uLit; uniform vec2 uSize;
+uniform float uFrost, uVeil, uHaze, uLit; uniform vec2 uSize;
 ${COMMON}
 ${ENV}
 float dh1(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -130,7 +130,7 @@ void main(){
   float d = length((vUv - vec2(.5, .56)) * vec2(uSize.x / uSize.y, 1.));
   float f = 1. - d * 1.5 + (n - .5) * .9 - edge * .55 - low * .35;
   float th = mix(-1.1, 1.25, uFrost);
-  float m = 1. - smoothstep(th - .035, th + .035, f);
+  float m = (1. - smoothstep(th - .07, th + .07, f)) * uVeil;
   float dens = clamp(.5 + .45 * n + .2 * nf + .35 * edge + .2 * low, 0., 1.);
   // a few beads of water where the frost has gone thin
   vec2 g = q * 34.; vec2 gi = floor(g); float hb = dh1(gi); vec2 gc = gi + .2 + .6 * vec2(dh1(gi + 3.1), dh1(gi + 5.7));
@@ -200,6 +200,7 @@ export function createVials(o) {
     foot[q] = v.base.y;
   });
   const solidG = solid.clone(); solidG.setAttribute('iCell', new THREE.InstancedBufferAttribute(cell, 4)); solidG.setAttribute('iCap', new THREE.InstancedBufferAttribute(cap, 3)); solidG.setAttribute('iFoot', new THREE.InstancedBufferAttribute(foot, 1));
+  const dimA = new THREE.InstancedBufferAttribute(new Float32Array(N).fill(1), 1); dimA.setUsage(THREE.DynamicDrawUsage); solidG.setAttribute('iDim', dimA);
   const sm = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: SOLID_FS(COMMON), side: THREE.DoubleSide, uniforms: { ...common(), ...U, uHaze: haze, uS: { value: S } } });
   const gm = new THREE.ShaderMaterial({ vertexShader: GLASS_VS, fragmentShader: GLASS_FS(COMMON), side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { ...common(), ...U, uHaze: haze } });
   const solids = new THREE.InstancedMesh(solidG, sm, N), glasses = new THREE.InstancedMesh(glass, gm, N);
@@ -217,7 +218,7 @@ export function createVials(o) {
   for (let i = 0; i < 9; i++) {
     const a = A['n' + (i + 1)]; if (!a) continue;
     const [p0, p1] = a.rect, w = Math.abs(p1[0] - p0[0]), h = Math.abs(p1[2] - p0[2]);
-    const u = { ...common(), ...U, uHaze: haze, uFrost: { value: 0.42 }, uLit: { value: 1 }, uSize: { value: new THREE.Vector2(w, h) } };
+    const u = { ...common(), ...U, uHaze: haze, uFrost: { value: 1.6 }, uVeil: { value: 0.55 }, uLit: { value: 1 }, uSize: { value: new THREE.Vector2(w, h) } };
     const m = new THREE.ShaderMaterial({ vertexShader: DOOR_VS, fragmentShader: DOOR_FS(COMMON), transparent: true, depthWrite: false, uniforms: u });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m); mesh.position.copy(b2t([(p0[0] + p1[0]) / 2, (d.YW ?? 0) - 0.022, (p0[2] + p1[2]) / 2])); mesh.renderOrder = 4;
     root.add(mesh); doors[i] = { mesh, u, goal: 0.75 };
@@ -233,7 +234,7 @@ export function createVials(o) {
   const find = (n, k) => list.find((v) => v.i === n - 1 && v.k === k);
   const V = {
     ready, root,
-    /** The record being read in bay n (1 to 9) is vial k: it lifts and turns slowly. k < 0: none. */
+    /** The record being read in bay n (1 to 9) is vial k: it lifts and turns to face the reader. k < 0: none. */
     set(n, k, now) {
       const i = n - 1; chosen[i] = k;
       for (const v of list) if (v.i === i) { v.sel = v.k === k; if (now) { v.lift = v.sel ? 0.05 : 0; if (!v.sel) v.spin = 0; } }
@@ -248,15 +249,20 @@ export function createVials(o) {
         const gl = v.sel ? 0.05 : 0;
         if (!motion) { if (v.lift !== gl || (!v.sel && v.spin)) { v.lift = gl; if (!v.sel) v.spin = 0; dirty = true; } continue; }
         if (Math.abs(v.lift - gl) > 1e-4) { v.lift += (gl - v.lift) * (1 - Math.pow(0.001, h)); dirty = true; }
-        if (v.sel) { v.spin += h * 0.42; dirty = true; }
+        if (v.sel) { const tgt = 0.21; if (Math.abs(tgt - v.spin) > 1e-3) { v.spin += (tgt - v.spin) * (1 - Math.pow(0.02, h)); dirty = true; } }
         else if (v.spin) { const tgt = Math.round(v.spin / (Math.PI * 2)) * Math.PI * 2; v.spin += (tgt - v.spin) * (1 - Math.pow(0.02, h)); if (Math.abs(tgt - v.spin) < 1e-3) v.spin = 0; dirty = true; }
       }
+      // while a record is open, its neighbours in the bay dim a little
+      let dd = false;
+      list.forEach((v, q) => { const g = chosen[v.i] >= 0 && !v.sel ? 0.62 : 1, c = dimA.array[q]; if (Math.abs(c - g) > 1e-3) { dimA.array[q] = motion ? c + (g - c) * (1 - Math.pow(0.02, h)) : g; dd = true; } });
+      if (dd) dimA.needsUpdate = true;
       if (dirty) write();
       // the door of the bay in hand clears; on the whole cabinet, every door holds a thin frost
       for (let i = 0; i < 9; i++) {
         const D = doors[i]; if (!D) continue;
-        D.goal = niche ? (i === niche - 1 ? 0 : 0.8) : 0.42;
-        const u = D.u.uFrost; u.value = motion ? u.value + (D.goal - u.value) * (1 - Math.pow(0.08, h)) : D.goal;
+        // closed doors are an even veil (full frost, never holed); only the bay in hand clears, from the middle out
+        D.goal = niche && i === niche - 1 ? 0 : 1.6; const vg = niche ? 0.9 : 0.55;
+        const u = D.u.uFrost, w = D.u.uVeil, k = motion ? 1 - Math.pow(0.08, h) : 1; u.value += (D.goal - u.value) * k; w.value += (vg - w.value) * k;
       }
     },
   };

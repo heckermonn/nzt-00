@@ -51,7 +51,9 @@ export async function atrium(app) {
   const cart = m.cart.reduce((s, l) => s + l.qty, 0), I = INSIGNIA[m.lineage];
   // The Walk: a first-time or browsing member scrolls down the Atrium through the story before the store. Someone with
   // something in hand (a bag, an order on its way) goes straight to the store, as does anyone without the 3D world.
-  const walk = !cart && !(o && o.state < 4) && !!app.world && !!app.shots;
+  // The first visit walks; after that the home opens on the store (the footer offers the walk again).
+  const walk = (!m.seenWalk || /[?&]walk\b/.test(location.hash)) && !cart && !(o && o.state < 4) && !!app.world && !!app.shots;
+  if (walk && !m.seenWalk) { m.seenWalk = true; store.save(); }
   const cell = (href, k, v, d) => `<a class="ycell" href="${href}"><span class="label">${k}</span><span class="yv">${v}</span><span class="yd">${d}</span></a>`;
   view.innerHTML = `<div class="home">
     <section class="hero">
@@ -87,7 +89,7 @@ export async function atrium(app) {
       </section>
       <footer class="foot">
         <p class="foot-mark">PR6</p>
-        <nav aria-label="More"><a href="#/formulary">Shop</a><a href="#/archive">Account</a><a href="#/support">Support</a><a href="#/compass/index">Reading guide</a><a href="#/passage/again">Watch the film again</a></nav>
+        <nav aria-label="More"><a href="#/formulary">Shop</a><a href="#/archive">Account</a><a href="#/support">Support</a><a href="#/compass/index">Reading guide</a><a href="#/atrium?walk">Walk the Atrium</a><a href="#/passage/again">Watch the film again</a></nav>
         <p class="note">${LABEL_LINE}${store.remote ? '' : ' Names, prices and statuses in this prototype are sample data.'}</p>
       </footer>
     </div>
@@ -122,7 +124,7 @@ const WALK_HTML = () => `<div class="walk" id="walk">
         <p class="label">02 · Measured</p>
         <h2>Every lot, on the record.</h2>
         <p>Each record gives its form, its strength and its lot. The certificate of analysis for a lot sits beside it, so what arrives can be checked against what was ordered.</p>
-        <dl class="ch-figs"><div><dt>Compounds</dt><dd>${ALL.length}</dd></div><div><dt>Strengths</dt><dd>${ALL.reduce((n, r) => n + r.sizes.length, 0)}</dd></div><div><dt>Priced in</dt><dd>CAD</dd></div></dl>
+        <dl class="ch-figs"><div><dt>Compounds</dt><dd>${ALL.length}</dd></div><div><dt>Strengths</dt><dd>${ALL.reduce((n, r) => n + r.sizes.length, 0)}</dd></div></dl>
       </div></section>
       <section class="ch" data-side="l"><div class="ch-in">
         <p class="label">03 · The Formulary</p>
