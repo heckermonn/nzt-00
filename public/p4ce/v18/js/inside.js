@@ -65,7 +65,7 @@ export async function atrium(app) {
         <div class="rail" tabindex="0" role="group" aria-label="One from each Series">${listed.map((r) => pcard(r, { series: 1 })).join('')}</div>
       </section>
       <section class="hsec">
-        <header class="sec-h"><div><p class="label">The Formulary</p><h2>Nine Series</h2></div><p class="note">Named for the field of research each one serves.</p></header>
+        <header class="sec-h"><div><p class="label">The Formulary</p><h2>Nine Series</h2></div></header>
         <ol class="sgrid">${SERIES.map((s) => `<li><a class="stile" href="#/formulary/${s.c}"><img src="assets/vials/${s.items[0].id}.webp" width="456" height="760" alt="" loading="lazy" decoding="async"><span class="sg-n">${s.c}</span><span class="sg-t">${s.f}</span><span class="sg-d">${s.items.length} compounds</span></a></li>`).join('')}</ol>
       </section>
       <section class="hsec">
@@ -273,7 +273,7 @@ async function compassIndex(app, args) {
           <ul class="rows">${['evidence-grades', 'coa'].map((id) => { const d = dispatch(id); return `<li><a class="row plain" href="#/dispatches/${d.id}"><span><span class="t">${d.title}</span><span class="d">${d.dek}</span></span><span class="m">${d.kind}</span></a></li>`; }).join('')}</ul></section>`,
         compare: `<section><h2>Compare eligible options</h2>
           <p class="notice"><strong>No product is matched to a goal.</strong> To do that, a record would need an authorised use for that purpose, approved labelling and evidence for it. None of those is on file for any record, so nothing is shown here rather than a guess.</p>
-          ${fields.length ? `<p style="margin-top:16px">You can browse the Formulary by field of study. These fields touch what you chose as subjects of research. They are not suggestions.</p><ul class="rows" style="margin-top:12px">${fields.map((s) => `<li><a class="row" href="#/formulary/${s.c}"><span class="n">${s.c}</span><span><span class="t">${s.f}</span><span class="d">${s.d}</span></span></a></li>`).join('')}</ul>` : '<p style="margin-top:16px"><a href="#/formulary">Browse the Formulary by field of study</a>.</p>'}</section>`,
+          ${fields.length ? `<p style="margin-top:16px">You can browse the Formulary by field of study. These match the fields you chose. They are not suggestions.</p><ul class="rows" style="margin-top:12px">${fields.map((s) => `<li><a class="row" href="#/formulary/${s.c}"><span class="n">${s.c}</span><span><span class="t">${s.f}</span><span class="d">${s.d}</span></span></a></li>`).join('')}</ul>` : '<p style="margin-top:16px"><a href="#/formulary">Browse the Formulary by field of study</a>.</p>'}</section>`,
         expert: `<section><h2>Speak to a professional</h2><p>If a question is about your own health, the right person is a qualified professional who can know your circumstances. PR6 does not give dosing, treatment or regimen guidance.</p><div class="actions" style="margin-top:14px"><a class="btn ghost" href="#/support?topic=referral">Ask support to point you to the right kind</a></div></section>`,
       };
       const first = { learn: 'learn', compare: 'compare', evidence: 'evidence', expert: 'expert' }[c.a.objective] || 'learn';
@@ -346,7 +346,7 @@ export async function formulary(app, args) {
   if (W3) W3.setNiche(series ? +series.c : 0);
   if (series) {
     const i = SERIES.indexOf(series), prev = SERIES[(i + 8) % 9], next = SERIES[(i + 1) % 9];
-    view.innerHTML = `<div class="page shop"><nav class="crumbs" aria-label="You are here"><a href="#/formulary">Shop</a><span aria-current="page">${series.n}</span></nav>
+    view.innerHTML = `<div class="page shop"><nav class="crumbs" aria-label="You are here"><a href="#/formulary">Shop</a><span aria-current="page">${series.f}</span></nav>
       <header><p class="label">${series.n}</p><h1 class="title">${series.f}</h1><p class="lead">${series.d}</p></header>
       <div class="pgrid">${series.items.map((r) => pcard(r)).join('')}</div>
       <nav class="pager" aria-label="Other Series"><a href="#/formulary/${prev.c}"><span class="label">${prev.n}</span>${prev.f}</a><a href="#/formulary/${next.c}"><span class="label">${next.n}</span>${next.f}</a></nav>
@@ -363,7 +363,7 @@ export async function formulary(app, args) {
   const hq = hashQuery();
   const FILTERS = [['all', 'All'], ['available', 'Available now'], ['review', 'In review'], ['library', 'Library only']].filter(([k]) => k === 'all' || (ALL.some((r) => r.status === k) && ALL.some((r) => r.status !== k)));
   let filter = FILTERS.some(([k]) => k === hq.show) ? hq.show : 'all', q = '';
-  view.innerHTML = `<div class="page shop"><header><p class="label">Shop</p><h1 class="title">The Formulary</h1><p class="lead">${ALL.length} compounds in nine Series, supplied to verified institutions for laboratory research.</p></header>
+  view.innerHTML = `<div class="page shop"><header><p class="label">Shop</p><h1 class="title">The Formulary</h1><p class="lead">${ALL.length} compounds in nine Series.</p></header>
     <div class="shop-tools">
       <div class="field"><label class="sr" for="fq">Search the shop</label><input id="fq" type="search" placeholder="Search by name, number or class" autocomplete="off"></div>
       <div class="chips" role="group" aria-label="Show"${FILTERS.length < 2 ? ' hidden' : ''}>${FILTERS.map(([k, t]) => `<button class="chip" type="button" aria-pressed="${k === filter}" data-f="${k}">${t}</button>`).join('')}</div>
@@ -448,7 +448,7 @@ export async function record(app, args) {
       <label class="firstpick"><span>Show first</span><select id="first"><option value="">${cp && cp.done ? 'What my reading index says' : 'The standard order'}</option>${Object.keys(SECT).map((key) => `<option value="${key}"${m.recordFirst === key ? ' selected' : ''}>${SECT[key][0]}</option>`).join('')}</select></label></div>
     ${arrange().map((key, i) => `<details class="fold" data-k="${key}"${i < openCount ? ' open' : ''}><summary><h2>${SECT[key][0]}</h2></summary>${SECT[key][1]}</details>`).join('')}`;
   const z0 = able ? r.sizes[0] : null;
-  view.innerHTML = `<div class="page"><nav class="crumbs" aria-label="You are here"><a href="#/formulary">Shop</a><a href="#/formulary/${s.c}">${s.n} · ${s.f}</a><span aria-current="page">${r.name}</span></nav>
+  view.innerHTML = `<div class="page"><nav class="crumbs" aria-label="You are here"><a href="#/formulary">Shop</a><a href="#/formulary/${s.c}">${s.f}</a><span aria-current="page">${r.name}</span></nav>
     <div class="rec-head"><div><h1 class="title">${r.name}</h1><p class="lead dim" style="margin-top:8px"><span class="mono">${r.id}</span> · ${r.cls}, ${r.form.toLowerCase()}</p><p style="margin-top:14px">${tag(r)}</p></div>
       <img src="assets/vials/${r.id}.webp" width="180" height="300" alt="A sealed glass vial on its stand, with a printed label reading ${r.id}, ${esc(r.name)}." loading="lazy">
     ${able ? `<form class="buy" id="buy">

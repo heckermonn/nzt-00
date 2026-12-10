@@ -8,15 +8,15 @@
 export const SAMPLE = false;
 
 export const SERIES = [
-  { c: '01', tone: '#F2F3EF', toneName: 'Chalk', f: 'Reference standards', d: 'Analytical standards and system-suitability materials for method work.' },
-  { c: '02', tone: '#E98546', toneName: 'Safety orange', f: 'Metabolic research', d: 'Materials used in metabolic and endocrine signalling models.' },
-  { c: '03', tone: '#5E7787', toneName: 'Steel blue', f: 'Musculoskeletal research', d: 'Materials used in muscle, tendon and bone cell and tissue models.' },
-  { c: '04', tone: '#A5C7DB', toneName: 'Sky', f: 'Mitochondrial and bioenergetics', d: 'Materials used in mitochondrial function and cellular energy assays.' },
-  { c: '05', tone: '#F1C2A2', toneName: 'Clay', f: 'Tissue and wound-healing models', d: 'Materials used in cell migration, matrix and wound-closure models.' },
-  { c: '06', tone: '#3F668F', toneName: 'Deep blue', f: 'Neuroscience', d: 'Materials used in neuronal signalling and receptor-binding studies.' },
-  { c: '07', tone: '#171C1F', toneName: 'Ink', f: 'Circadian research', d: 'Materials used in circadian and neuroendocrine rhythm studies.' },
-  { c: '08', tone: '#B9C6CC', toneName: 'Mist', f: 'Dermatology and cosmetic science', d: 'Materials used in keratinocyte, fibroblast and skin-model research.' },
-  { c: '09', tone: '#4A5258', toneName: 'Graphite', f: 'Cellular ageing', d: 'Materials used in senescence and cellular-stress assays.' },
+  { c: '01', tone: '#F2F3EF', toneName: 'Chalk', f: 'Standards', d: 'Reference and analytical standards.' },
+  { c: '02', tone: '#E98546', toneName: 'Safety orange', f: 'Metabolic', d: 'Metabolic and endocrine signalling.' },
+  { c: '03', tone: '#5E7787', toneName: 'Steel blue', f: 'Muscle and bone', d: 'Muscle, tendon and bone models.' },
+  { c: '04', tone: '#A5C7DB', toneName: 'Sky', f: 'Mitochondria', d: 'Mitochondrial function and cellular energy.' },
+  { c: '05', tone: '#F1C2A2', toneName: 'Clay', f: 'Tissue', d: 'Cell migration, matrix and wound-closure models.' },
+  { c: '06', tone: '#3F668F', toneName: 'Deep blue', f: 'Neuroscience', d: 'Neuronal signalling and receptor binding.' },
+  { c: '07', tone: '#171C1F', toneName: 'Ink', f: 'Circadian', d: 'Circadian and neuroendocrine rhythms.' },
+  { c: '08', tone: '#B9C6CC', toneName: 'Mist', f: 'Skin', d: 'Keratinocyte, fibroblast and skin models.' },
+  { c: '09', tone: '#4A5258', toneName: 'Graphite', f: 'Cellular ageing', d: 'Senescence and cellular stress.' },
 ].map((s) => ({ ...s, n: 'Series ' + s.c }));
 // tone: each Series' colour (blender/tones.json): the vial's cap, the band on its label, the swatch on its card.
 
@@ -224,7 +224,7 @@ export const dispatch = (id) => DISPATCHES.find((d) => d.id === id) || null;
 
 // ------------------------------------------------------------------ The Compass (blueprint 9)
 export const COMPASS = {
-  intent: { q: 'What does your group study?', help: 'Fields of research, used only to order your reading. Choose as many as apply.', multi: true, opts: [
+  intent: { q: 'What does your group study?', help: 'Fields of study, used only to order your reading. Choose as many as apply.', multi: true, opts: [
     ['focus', 'Neuroscience'], ['recovery', 'Tissue and musculoskeletal models'], ['energy', 'Metabolism and bioenergetics'], ['rest', 'Circadian biology'], ['selfcare', 'Skin and cosmetic science'], ['longevity', 'Cellular ageing'], ['knowledge', 'Analytical methods'],
   ] },
   objective: { q: 'What would a useful result look like?', help: 'This sets the order of your index.', opts: [
@@ -249,7 +249,7 @@ export const TOPICS = [
   { id: 't-focus', for: ['focus'], title: 'Attention as a field of study', kind: 'Reading', dek: 'What laboratories measure when they study attention, and why bench findings rarely transfer cleanly to people.' },
   { id: 't-recovery', for: ['recovery'], title: 'How tissue repair is modelled', kind: 'Reading', dek: 'From scratch assays to matrix models: what each can show and what it cannot.' },
   { id: 't-energy', for: ['energy'], title: 'Bioenergetics without the slogans', kind: 'Reading', dek: 'Mitochondrial function, how it is assayed, and the limits of those assays.' },
-  { id: 't-rest', for: ['rest'], title: 'Clocks: circadian research in brief', kind: 'Film', dek: 'A short film on how rhythm is studied, from light to hormones.' },
+  { id: 't-rest', for: ['rest'], title: 'Clocks: circadian biology in brief', kind: 'Film', dek: 'A short film on how rhythm is studied, from light to hormones.' },
   { id: 't-selfcare', for: ['selfcare'], title: 'Skin models and cosmetic science', kind: 'Reading', dek: 'What reconstructed skin can tell a researcher, and the line between cosmetic and drug.' },
   { id: 't-longevity', for: ['longevity'], title: 'Senescence, carefully', kind: 'Reading', dek: 'What the word means at the bench, and how far the field is from answers.' },
   { id: 't-knowledge', for: ['knowledge'], title: 'How to read a method', kind: 'Reading', dek: 'Standards, system suitability and why a result is only as good as its method.' },
