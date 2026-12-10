@@ -16,6 +16,7 @@ import { passage } from './film.js';
 import { txMode, txChip, EASE } from './tx.js';
 
 const CHALK = [0.949, 0.953, 0.937], NIGHT = [0.043, 0.055, 0.063];
+await store.boot();      // live mode: connect to the member database and load the signed-in person's record
 const man = await fetch('assets/scenes/manifest.json').then((r) => r.json()).catch(() => ({ frames: {} }));
 // The world needs WebGL 2. Without it the same screens stand on rendered stills, and everything is Direct.
 const W = /[?&]still\b/.test(location.search) ? null : createWorld($('#stage'));
@@ -332,6 +333,14 @@ addEventListener('keydown', (e) => {
 // ------------------------------------------------------------------ prototype controls (scaffold, clearly not product)
 function renderProto() {
   const el = $('#proto-in'); const m = store.member(), inv = store.invitation(), a = store.application();
+  if (store.remote) {
+    // live: there is nothing to simulate. Reviews, invitations and payments are done by staff in admin.html.
+    el.innerHTML = `<p>Connected to the PR6 member database. Applications are reviewed, invitations issued and payments confirmed by staff on <a href="admin.html">the admin page</a>.</p>
+      ${inv ? `<p>Invitation <b>${fmtCode(inv.code)}</b> · ${inv.state}</p>${store.lock() ? '<button data-p="unlock">Clear the 24 hour door restriction</button>' : ''}${a ? '' : '<button data-p="leave">Put this invitation down</button>'}` : ''}
+      ${m ? `<button data-p="film">Play the intro film</button>` : ''}
+      ${m || a ? '<button data-p="out">Sign out</button>' : ''}<button data-p="reset">Forget this browser</button>`;
+    return;
+  }
   const h = ['<p>Everything behind this page is simulated in this browser. Nothing is sent anywhere.</p>'];
   h.push(`<button data-p="film">${m ? 'Play the intro film' : 'Skip to the intro film'}</button>${m ? '' : '<p>Skipping admits a sample member for you (door, Keeper, application and offer are passed over), then plays the film.</p>'}`);
   if (inv) {
@@ -405,6 +414,8 @@ $('#proto').addEventListener('toggle', renderProto);
 setLayout('full', 'outside');
 txChip(() => {});
 if (W) { W.resize(); Object.assign(W.rect, shots.rect('full')); } else { stage.resize(); stage.fadeAmt = 0; }
+// live: no prototype controls for visitors or members; staff work in admin.html
+if (store.remote) { $('#proto').hidden = true; const ip = $('#index-proto'); if (ip) ip.hidden = true; }
 $('#snd').textContent = 'Sound off'; store.setPref('sound', false);   // sound never starts by itself
 requestAnimationFrame(frame);
 route();
