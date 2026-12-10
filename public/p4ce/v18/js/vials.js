@@ -11,8 +11,8 @@ const TAU = Math.PI * 2, THIRD = TAU / 3;
 
 const VS = /* glsl */`
 attribute float part;
-varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying float vPart;
-void main(){ vUv = uv; vPart = part; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`;
+varying vec3 vW; varying vec3 vN; varying vec3 vO; varying vec2 vUv; varying float vPart;
+void main(){ vUv = uv; vPart = part; vO = position; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vN = normalize(mat3(modelMatrix) * normal); gl_Position = projectionMatrix * viewMatrix * w; }`;
 
 const ENV = /* glsl */`
 uniform sampler2D tEnv, tEnvD; uniform float uEnvMax;
@@ -23,8 +23,8 @@ vec3 env(vec3 d, float lod){ vec3 c = textureLod(tEnv, envUv(d), max(lod, 5. * s
 vec3 irr(vec3 d){ vec3 c = texture2D(tEnvD, envUv(d)).rgb; return c * c * 8.; }`;
 
 const SOLID_FS = (COMMON) => /* glsl */`
-varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying float vPart;
-uniform sampler2D tLabels; uniform vec3 uCap; uniform vec4 uCell; uniform float uHaze, uFoot;
+varying vec3 vW; varying vec3 vN; varying vec3 vO; varying vec2 vUv; varying float vPart;
+uniform sampler2D tLabels; uniform vec3 uCap; uniform vec4 uCell; uniform float uHaze, uFoot, uS;
 ${COMMON}
 ${ENV}
 void main(){
@@ -34,13 +34,36 @@ void main(){
   vec3 E = irr(n);
   vec3 col;
   float ndv = max(dot(n, v), 0.), form = .62 + .38 * ndv;                                       // round things fall off towards their outline
-  if (vPart < .5) col = vec3(.9, .91, .9) * E * .23 * form;                                          // the dried cake, in the shade of the glass and the label
-  else if (vPart < 1.5) col = vec3(.2, .21, .22) * E * .55 * form + env(r, 3.) * .02 * fr;                                     // the stopper
-  else if (vPart < 2.5) { float s = 1. - max(dot(normalize(n.xz + 1e-4), normalize(v.xz)), 0.), band = mix(smoothstep(.16, .62, s) * (1. - .45 * smoothstep(.8, 1., s)), .5, smoothstep(.5, .8, abs(n.y))); col = vec3(.80, .82, .84) * (env(r, 7.) * (.17 + .6 * band) + E * .1); }              // the aluminium crimp, satin
-  else if (vPart < 3.5) col = uCap * E + env(r, 3.6) * (.03 + .4 * fr);                       // the cap
+  // where on the part, life size in millimetres: round the axis, and up it
+  vec2 mm = vec2(atan(vO.z, vO.x) * length(vO.xz), vO.y) / uS * 1000.;
+  float near = clamp(3.5 / dist, 0., 1.);                                                         // fine texture is only drawn where it can be seen
+  if (vPart < .5) {
+    // the freeze-dried cake: a chalk-white sponge. Open pores, a finer tooth, and light that gets a little way in
+    float pore = vnoise(mm * 4.2), tooth = vnoise(mm * 13.), lump = vnoise(mm * .5 + 9.);
+    float tex = mix(1., .90 + .07 * pore + .05 * tooth + .06 * (lump - .5), near);
+    float top = smoothstep(.55, .9, n.y);                                                         // its top catches the case's light; its side stands in the label's shade
+    col = vec3(.95, .955, .95) * (E * mix(.6, .78, top) * (.74 + .26 * ndv) + irr(-n) * .06) * tex;
+  }
+  else if (vPart < 1.5) col = vec3(.10, .105, .11) * E * .8 * form + env(r, 4.) * (.012 + .05 * fr);          // the stopper: grey butyl, a dull sheen
+  else if (vPart < 2.5) {
+    // the aluminium seal, spun: fine rings run round it, so what it reflects is drawn out into upright streaks
+    vec3 a = vec3(0.); for (int i = -2; i <= 2; i++) a += env(normalize(r + vec3(0., float(i) * .2, 0.)), 3.6);
+    a *= .2;
+    float ring = mix(1., .88 + .24 * vnoise(vec2(mm.y * 26., 3.)), near);
+    float s = 1. - max(dot(normalize(n.xz + 1e-4), normalize(v.xz)), 0.);
+    float side = 1. - smoothstep(.5, .8, abs(n.y));                                               // the skirt, not the flat top or the rolled edge
+    col = vec3(.83, .85, .87) * (a * (.42 + .5 * smoothstep(.1, .7, s)) * ring + env(r, 7.) * .16 + E * .07);
+    col *= mix(.8, 1., side) * (1. - .35 * smoothstep(.75, 1., s) * side);
+  }
+  else if (vPart < 3.5) {
+    // the flip-off cap: moulded polypropylene in the Series colour, a soft sheen and a brighter rounded edge
+    float tooth = mix(1., .96 + .08 * vnoise(mm * 9.), near);
+    col = uCap * E * (.78 + .22 * ndv) * tooth + env(r, 4.2) * (.022 + .32 * fr) + env(r, 6.5) * .02;
+  }
   else {                                                                                       // the label: print outside, bare paper seen from behind through the glass
     vec3 a = back ? vec3(.8, .81, .79) * .75 : toLin(texture2D(tLabels, uCell.xy + vUv * uCell.zw).rgb) * vec3(.92, .93, .91);
-    col = a * E + (back ? vec3(0.) : env(r, 4.6) * (.015 + .2 * fr));
+    float fibre = mix(1., .975 + .05 * vnoise(vUv * vec2(900., 300.)), near);
+    col = a * E * fibre + (back ? vec3(0.) : env(r, 4.6) * (.015 + .2 * fr));
   }
   // close to the stand its neighbours and the stand itself take some of the light
   col *= mix(.8, 1., smoothstep(0., .42, vW.y - uFoot));
@@ -49,7 +72,7 @@ void main(){
 }`;
 
 const GLASS_FS = (COMMON) => /* glsl */`
-varying vec3 vW; varying vec3 vN; varying vec2 vUv; varying float vPart;
+varying vec3 vW; varying vec3 vN; varying vec3 vO; varying vec2 vUv; varying float vPart;
 uniform float uHaze;
 ${COMMON}
 ${ENV}
@@ -58,12 +81,15 @@ void main(){
   vec3 n = normalize(vN); float side = dot(n, v) < 0. ? -1. : 1.; n *= side;
   float ndv = max(dot(n, v), 0.);
   float F = .04 + .96 * pow(1. - ndv, 5.);
-  vec3 R = env(reflect(-v, n), .6);
+  // two surfaces reflect: the outside of the wall, sharp, and the inside a little way behind it, softer
+  vec3 rd = reflect(-v, n);
+  vec3 R = env(rd, .4) + env(normalize(rd + n * .07), 2.2) * .45;
   vec3 t = refract(-v, n, 1. / 1.47); if (dot(t, t) < .01) t = -v;
   // through the wall; at the outline the wall is seen edge-on and carries the dark of the room in front instead
   vec3 T = env(t, 1.6) * vec3(.93, .96, .97) * mix(1., .22, smoothstep(.55, 1., 1. - ndv));
   // thin walls are clear; the wall turns edge-on at the outline, and the base and shoulder are thick (vPart)
-  float e = clamp(.07 + pow(1. - ndv, 2.4) * 1.15 + vPart * (.35 + .65 * (1. - ndv)), 0., 1.);
+  float e = clamp(.06 + pow(1. - ndv, 2.4) * 1.15 + vPart * (.35 + .65 * (1. - ndv)), 0., 1.);
+  T *= mix(vec3(1.), vec3(.90, .97, .96), clamp(vPart * 1.6 + pow(1. - ndv, 3.), 0., 1.));      // thick glass (the base, the heel) is faintly green
   if (side < 0.) { e *= .55; F *= .35; }      // the far wall, seen through the near one
   float a = clamp(e * (1. - F) + F, 0., 1.);
   vec3 col = (T * e * (1. - F) + R * F) / max(a, 1e-3);
@@ -120,7 +146,7 @@ export function createVials(o) {
   const A = Z.man.anchors, d = A.dims, S = d.vial_s;
   const b2t = (p) => new THREE.Vector3(p[0], p[2], -p[1]);
   // ---- one vial's geometry, shared by all
-  const glass = lathe(d.body, S, 56);
+  const glass = lathe(d.body, S, 72);
   { // how thick the glass reads: the base and heel, the shoulder and the neck ring
     const pos = glass.attributes.position, a = new Float32Array(pos.count);
     for (let i = 0; i < pos.count; i++) { const y = pos.getY(i) / S, r = Math.hypot(pos.getX(i), pos.getZ(i)) / S; a[i] = y < 0.0016 ? 0.55 : y > 0.0425 ? 0.5 : y > 0.031 ? 0.22 : r < 0.011 && y < 0.004 ? 0.4 : 0; }
@@ -129,7 +155,7 @@ export function createVials(o) {
   const [lr, l0, l1] = d.label;
   const label = new THREE.CylinderGeometry(lr * S, lr * S, (l1 - l0) * S, 48, 1, true, -Math.PI * d.label_arc, TAU * d.label_arc);
   label.translate(0, (l0 + l1) / 2 * S, 0);
-  const solid = merge([withPart(lathe(d.cake, S, 40), 0), withPart(lathe(d.plug, S, 24), 1), withPart(lathe(d.crimp, S, 48), 2), withPart(lathe(d.cap, S, 48), 3), withPart(label, 4)]);
+  const solid = merge([withPart(lathe(d.cake, S, 48), 0), withPart(lathe(d.plug, S, 32), 1), withPart(lathe(d.crimp, S, 64), 2), withPart(lathe(d.cap, S, 64), 3), withPart(label, 4)]);
   const U = { tEnv: { value: null }, tEnvD: { value: null }, tLabels: { value: null }, uEnvMax: { value: 40 } };
   const turnU = { value: new Float32Array(9) };
   const stands = [], turns = new Float32Array(9), goals = new Float32Array(9), vel = new Float32Array(9), held = new Uint8Array(9);
@@ -144,7 +170,7 @@ export function createVials(o) {
       v.position.set(d.ring * Math.cos(a), 0.004, -d.ring * Math.sin(a)); v.rotation.y = Math.atan2(Math.cos(a), -Math.sin(a)); st.add(v);
       const cap = SERIES[i] ? toneLin(SERIES[i].tone) : d.caps[i];          // the Series colour (catalog.js), not the bake's
       const sm = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: SOLID_FS(COMMON), side: THREE.DoubleSide,
-        uniforms: { ...common(), ...U, uHaze: haze, uFoot: foot, uCap: { value: new THREE.Vector3(cap[0], cap[1], cap[2]) }, uCell: { value: new THREE.Vector4(k / 3, 1 - (i + 1) / 9, 1 / 3, 1 / 9) } } });
+        uniforms: { ...common(), ...U, uHaze: haze, uFoot: foot, uS: { value: S }, uCap: { value: new THREE.Vector3(cap[0], cap[1], cap[2]) }, uCell: { value: new THREE.Vector4(k / 3, 1 - (i + 1) / 9, 1 / 3, 1 / 9) } } });
       v.add(new THREE.Mesh(solid, sm));
       const gm = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: GLASS_FS(COMMON), side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { ...common(), ...U, uHaze: haze } });
       const g = new THREE.Mesh(glass, gm); g.renderOrder = 3; v.add(g);

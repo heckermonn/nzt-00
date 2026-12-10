@@ -52,8 +52,9 @@ void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vN
 
 const BAKED_FS = /* glsl */`
 varying vec2 vUv; varying vec3 vW; varying vec3 vN;
-uniform sampler2D tC, tL, tA, tB, tD, tRefl;
+uniform sampler2D tC, tL, tA, tB, tD, tRefl, tGrain;
 uniform float sL, uGain, uRefl, uFloorY, uMirrorY, uDim, uHaze;
+uniform vec2 uGrainK;
 uniform vec3 sLamp, wLamp, uJoint, uTint;
 uniform vec4 uPL[2]; uniform vec3 uPLc[2];
 ${COMMON}
@@ -74,6 +75,13 @@ void main(){
     vec2 jd = abs(fract(jc) - .5), jw = fwidth(jc) * 1.2 + vec2(.012 / uJoint.x, .012 / uJoint.y);
     float j = max(smoothstep(.5 - jw.x, .5, jd.x), smoothstep(.5 - jw.y, .5, jd.y)) * (1. - smoothstep(.0, .02, max(fwidth(jc.x), fwidth(jc.y))));
     alb *= mix(1., uJoint.z, j * step(abs(n.y), .5));
+  #endif
+  #ifdef GRAIN
+    // the stone's own grain, from one small tiling picture laid on the three planes of the building: a fine tooth and
+    // pits close by, a slow mottle over metres. It averages to nothing, so a far wall keeps its baked tone.
+    vec3 an = abs(n); vec2 gp = an.y > .55 ? vW.xz : (an.x > an.z ? vW.zy : vW.xy);
+    vec3 g1 = texture2D(tGrain, gp / uGrainK.x).rgb, g2 = texture2D(tGrain, gp / (uGrainK.x * 6.3) + vec2(.37, .61)).rgb;
+    alb *= 1. + uGrainK.y * ((g1.r - .5) * 1.5 + (g1.g - .5) * .7 + (g2.g - .5) * .7 + (g2.b - .5) * .6);
   #endif
   vec3 L = toLin(texture2D(tL, vUv).rgb) * sL;
   #ifdef LAMPS
@@ -235,6 +243,9 @@ export function createWorld(canvas, base = 'assets/world/') {
     expo: 0.8, fog: [0.02, 0.03, 0.05, 0.01], vig: 0.5, grain: 0.03, con: 0, rain: 0, sway: 1, pointer: [0, 0], motion: true,
     side: 'L', doors: {}, compassT: 0, compassGoal: 0, compassHead: 0, compassHeadT: 0, compassPoint: 0, compassPointT: 0, holo: 0, ready: false, lineage: 'ouroboros',
   };
+  // the stone grain every room shares (blender/grain.py)
+  G.tGrain = { value: new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1) }; G.tGrain.value.needsUpdate = true;
+  texLoader.load(base + 'grain.webp', (t) => { t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = maxAniso; G.tGrain.value = t; });
   const tex = (url, mips) => new Promise((res, rej) => texLoader.load(url, (t) => {
     t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = !!mips; t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.anisotropy = mips ? maxAniso : 1; res(t);
   }, undefined, () => rej(new Error('texture ' + url))));
@@ -253,16 +264,18 @@ export function createWorld(canvas, base = 'assets/world/') {
     if (zone === 'alley' && info.relief && g.startsWith('med')) defs.DISC = 1;
     if (lampNames.length) defs.LAMPS = lampNames.length;
     if (info.joints) defs.JOINTS = 1;
+    if (info.grain && info.mode !== 'combined') defs.GRAIN = 1;
     if (info.reflect) { defs.REFLECT = 1; if (zone === 'alley') defs.WET = 1; }
     const m = new THREE.ShaderMaterial({
       vertexShader: BAKED_VS, fragmentShader: BAKED_FS, defines: defs, side: THREE.DoubleSide,
       uniforms: {
-        ...common(), tC: { value: T.c || T.b }, tL: { value: T.l || null }, tA: { value: T.lamps[0] || null }, tB: { value: T.lamps[1] || null }, tD: { value: T.lamps[2] || null }, tRefl: G.tRefl,
+        ...common(), tC: { value: T.c || T.b }, tL: { value: T.l || null }, tA: { value: T.lamps[0] || null }, tB: { value: T.lamps[1] || null }, tD: { value: T.lamps[2] || null }, tRefl: G.tRefl, tGrain: G.tGrain, uGrainK: { value: new THREE.Vector2(...(info.grain || [1, 0])) },
         sL: { value: info.scale || 1 }, uGain: { value: 1 }, uDim: { value: 1 }, uRefl: { value: info.reflect || 0 }, uFloorY: { value: 0 }, uMirrorY: G.uMirrorY, uHaze: haze[zone],
         sLamp: { value: new V3(info.lamps ? info.lamps[lampNames[0]] || 0 : 0, info.lamps ? info.lamps[lampNames[1]] || 0 : 0, info.lamps ? info.lamps[lampNames[2]] || 0 : 0) },
         wLamp: { value: new V3(1, 1, 1) }, uJoint: { value: new V3(...(info.joints || [1, 1, 1])) }, uTint: { value: new V3(1, 1, 1) }, uPL: G.uPL, uPLc: G.uPLc,
       },
     });
+    if (info.decal) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -6; }      // lettering and inlays lie on the stone
     m.userData.lamps = lampNames;
     m.extensions = { derivatives: true };
     return m;
