@@ -44,7 +44,7 @@ function signInView(note = '') {
   $('#new').addEventListener('click', async () => {
     if (!em.value.trim() || pw.value.length < 10) return msg(m, 'Enter the email PR6 listed you under and a password of at least 10 characters, then choose this again.', true);
     const { data, error } = await sb.auth.signUp({ email: em.value.trim(), password: pw.value, options: { emailRedirectTo: location.href.split('#')[0] } });
-    if (error) return msg(m, /invitation only/i.test(error.message) ? 'That email is not on the staff list. The owner adds it in Supabase (table: staff).' : R.words(error), true);
+    if (error) return msg(m, /invitation only|Database error saving new user/i.test(error.message) ? 'That email is not on the staff list. The owner adds it in Supabase (table: staff).' : R.words(error), true);
     if (data.session) return start();
     msg(m, 'Account created. Open the confirmation link we emailed you, then sign in here.');
   });
