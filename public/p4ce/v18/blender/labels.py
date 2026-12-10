@@ -10,7 +10,7 @@ from PIL import Image, ImageDraw, ImageFont
 HERE = os.path.dirname(os.path.abspath(__file__))
 W, H = 1280, 448                       # 2.86 : 1, the label's own proportion on the vial
 PAPER, INK, DIM, RULE, ORANGE = (238, 240, 236), (23, 28, 31), (92, 106, 114), (150, 162, 168), (233, 133, 70)
-FD = "/usr/share/fonts/truetype/"
+FD = os.path.join(os.environ.get("PR6_FONTS", "/usr/share/fonts/truetype"), "")     # PR6_FONTS: a folder holding freefont/ and dejavu/ (on a Mac, the site's own fonts as .ttf)
 F = lambda name, px: ImageFont.truetype(FD + name, px)
 SANS, BOLD, MONO = "freefont/FreeSans.ttf", "freefont/FreeSansBold.ttf", "dejavu/DejaVuSansMono.ttf"
 RUO = ["RESEARCH USE ONLY.", "NOT FOR HUMAN OR", "VETERINARY USE."]
