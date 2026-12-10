@@ -135,16 +135,24 @@ const WATER_FS = /* glsl */`
 varying vec2 vUv; varying vec3 vW; varying vec3 vN;
 uniform sampler2D tRefl; uniform float uFloorY, uMirrorY;
 ${COMMON}
+// the surface: a slow swell running down the channel and a finer cross chop
+float wh(vec2 q){ q = mat2(.8, -.6, .6, .8) * q; return .65 * vnoise(q * vec2(.7, .45) + vec2(uTime * .04, uTime * .26)) + .35 * vnoise(mat2(.6, .8, -.8, .6) * q * 1.9 - vec2(uTime * .17, uTime * .1)); }
 void main(){
   vec3 toCam = cameraPosition - vW; float dist = length(toCam); vec3 v = toCam / dist;
-  vec3 col = vec3(.05, .07, .09);
+  vec3 col = vec3(.04, .06, .08);
   if (uPass < .5 && abs(uFloorY - uMirrorY) < .2){
-    vec2 ruv = gl_FragCoord.xy / uRes;
-    vec2 rip = vec2(vnoise(vW.xz * 1.4 + uTime * .11), vnoise(vW.xz * 1.4 - uTime * .09 + 5.)) - .5;
-    ruv += rip * .004 * clamp(20. / dist, .1, 1.);
-    float fres = .06 + .94 * pow(1. - max(v.y, 0.), 4.);
+    vec2 q = vW.xz; float e = .12, h = wh(q);
+    float near = clamp(14. / dist, .2, 1.);
+    vec3 n = normalize(vec3(-(wh(q + vec2(e, 0.)) - h) / e * .09 * near, 1., -(wh(q + vec2(0., e)) - h) / e * .09 * near));
+    vec2 ruv = gl_FragCoord.xy / uRes + n.xz * .035 * near;
+    float ndv = max(dot(n, v), 0.), fres = .05 + .95 * pow(1. - ndv, 4.);
     vec3 rc = textureLod(tRefl, ruv, .5).rgb; rc = rc * rc * 16.;
-    col = mix(col, rc, clamp(fres + .25, 0., 1.));
+    vec3 deep = mix(col, uFogC * .22, pow(1. - ndv, 2.));            // a little sky in the body of the water at a slant
+    col = mix(deep, rc, clamp(fres + .25, 0., 1.));
+    // the sun through the roof slot glints on the swell
+    vec3 L = normalize(vec3(-.80, .62, .22));
+    float g = pow(max(dot(reflect(-v, n), L), 0.), 260.);
+    col += vec3(1., .985, .95) * g * 3.5 * smoothstep(.3, .7, wh(q * .35 + 3.));
   } else col = uFogC * .6;
   gl_FragColor = vec4(finish(col, dist), 1.);
 }`;
