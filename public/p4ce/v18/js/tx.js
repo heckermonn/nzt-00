@@ -1,5 +1,5 @@
 // PR6 / Institute: how the picture moves between screens.
-// Three styles under review (Dec 2026), beside the one the site had. Pick one with ?tx=a|b|c|now, or the chip that
+// Three styles were reviewed (Dec 2026) beside the one the site had; C is the site's style. Pick one with ?tx=a|b|c|now, or the chip that
 // shows in the preview; the choice is kept in this browser.
 //   now  the Nov build: every room change is a full camera flight through the openings (1.6 to 5 s, slow in and out)
 //   a    Wipe cut: the sheet that slides between Shop and Dispatches also covers a change of room; the camera cuts
@@ -29,7 +29,8 @@ export const TX = {
   b: { k: 'b', label: 'B', room: 0.7, out: 0.65, through: 3.4, fadeOut: 0.14, fadeIn: 0.3, fly: (L) => Math.min(1.3, Math.max(0.8, 0.55 + L / 110)), kick: 7 },
   c: { k: 'c', label: 'C', cut: 'dive', cover: 0.34, uncover: 0.55, settle: 0.8, room: 0.6, out: 0.65, through: 3.4, fadeOut: 0.14, fadeIn: 0.3 },
 };
-export const DEFAULT = window.PR6_TX && TX[window.PR6_TX] ? window.PR6_TX : 'now';
+// lu picked C, the Dive (Dec 10 2026). The others stay reachable with ?tx= for comparison.
+export const DEFAULT = window.PR6_TX && TX[window.PR6_TX] ? window.PR6_TX : 'c';
 if (q && TX[q]) { try { localStorage.setItem(KEY, q); } catch (e) { /* ignore */ } }
 export function txMode() {
   let v = null;

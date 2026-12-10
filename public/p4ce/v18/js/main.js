@@ -21,7 +21,6 @@ const man = await fetch('assets/scenes/manifest.json').then((r) => r.json()).cat
 const W = /[?&]still\b/.test(location.search) ? null : createWorld($('#stage'));
 let stage = null;
 if (W) document.body.classList.add('gl3'); else { document.body.classList.add('no-gl'); stage = createStill($('#still'), man, 'assets/scenes/'); }
-if (/[?&]tx=/.test(location.search)) window.__W = W;     // review timing hook (tests)
 const keeper = W ? createKeeper($('#keeper')) : null;
 const rm = matchMedia('(prefers-reduced-motion: reduce)');
 const narrowMQ = matchMedia('(max-width: 860px)');
