@@ -329,6 +329,87 @@ function turner(app, c, onPick) {
   };
 }
 
+// ---------------------------------------------------------------------------------------------- the wall, by hand
+// Every case carries its Series' number and name in the picture at all times (a printed strip under the case, as on
+// a laboratory shelf), so nothing has to be hovered to be read. The hover is kept for the case itself: it lights up
+// and its stand turns the next vial to the front.
+const nicheLink = (s, here) => `<a class="niche${here ? ' here' : ''}" href="#/formulary/${s.c}" data-n="${+s.c}" aria-label="${s.n}, ${s.f}"${here ? ' aria-current="page"' : ''}><span class="strip"><i style="--tone:${s.tone}"></i><b>${s.c}</b> ${s.f}</span></a>`;
+const presented = {};
+function present(W3, n) {
+  if (!W3) return; const t = performance.now(); if (t - (presented[n] || 0) < 900) return; presented[n] = t;
+  W3.turn.set(n, (W3.turn.at(n) + 1) % 3);
+}
+// the nine names along the top of a Series page: where you are, and every other Series one tap away
+const seriesStrip = (here) => `<nav class="sstrip" aria-label="Series">${SERIES.map((s) => `<a href="#/formulary/${s.c}"${s === here ? ' aria-current="page"' : ''}><i style="--tone:${s.tone}"></i><span class="n">${s.c}</span><span class="f">${s.f}</span></a>`).join('')}</nav>`;
+// on a Series page the other eight cases stay labelled links in the picture (the current one is marked, not linked away)
+function wallLabels(app, c) {
+  const marks = app.marks, els = SERIES.map((s) => { const d = document.createElement('div'); d.innerHTML = nicheLink(s, +s.c === c); const a = d.firstChild; marks.appendChild(a); return a; });
+  els.forEach((a) => {
+    a.addEventListener('pointerenter', () => { const n = +a.dataset.n; if (n !== c && app.world) app.world.setNiche(n); });
+    a.addEventListener('pointerleave', () => { if (app.world) app.world.setNiche(c); });
+    if (+a.dataset.n === c) a.addEventListener('click', (e) => e.preventDefault());
+  });
+  return () => { for (const a of els) app.place(a, 'n' + a.dataset.n); };
+}
+// Slide along the wall: drag the picture and the camera travels with the hand toward the neighbouring case (sideways
+// to the Series before or after, up and down between shelves with a mouse). Past a third of the way, or with a flick,
+// that Series opens and the camera finishes the move from where the hand left it; short of that it eases home.
+// Off the ends of the wall it gives a little and comes back. Touch keeps vertical scrolling for the page.
+function slider(app, c, go) {
+  const W3 = app.world, S = app.shots, marks = app.marks; if (!W3 || !S) return () => {};
+  const el = document.createElement('div'); el.className = 'slider'; el.setAttribute('aria-hidden', 'true'); marks.prepend(el);
+  const home = () => S.pose('niche', c, 'pane');
+  const centre = (n) => { const b = app.box('n' + n); return b ? [b.x + b.w / 2, b.y + b.h / 2] : null; };
+  let st = null;
+  const axis = (ax, sgn) => {
+    // the Series that way, the camera's way there, and how far the hand must go for the whole step
+    const step = ax === 'x' ? 1 : 3, j = c + sgn * step, ok = j >= 1 && j <= 9, other = c - sgn * step;
+    const H = st.H, P = ok ? S.pose('niche', j, 'pane') : (other >= 1 && other <= 9 ? S.pose('niche', other, 'pane') : null);
+    if (!P) return null;
+    const dp = P.p.clone().sub(H.p), dt = P.t.clone().sub(H.t); if (!ok) { dp.negate(); dt.negate(); }
+    const a = centre(c), b = centre(ok ? j : other), k = ax === 'x' ? 0 : 1;
+    const px = a && b ? Math.max(80, Math.abs(b[k] - a[k])) : (ax === 'x' ? W3.rect.w : W3.rect.h) * 0.7;
+    return { j: ok ? j : 0, dp, dt, px };
+  };
+  const set = (f) => {
+    const A = st.A; if (!A) return;
+    const g = A.j ? Math.max(-0.15, Math.min(1.05, f)) : 0.14 * Math.tanh(Math.max(0, f) / 0.35);
+    W3.cam.p.copy(st.H.p).addScaledVector(A.dp, g); W3.cam.t.copy(st.H.t).addScaledVector(A.dt, g); st.g = g;
+  };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button) return; W3.halt();
+    st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, t: e.timeStamp, v: 0, on: false, ax: null, A: null, H: home(), g: 0, touch: e.pointerType === 'touch' };
+    try { el.setPointerCapture(e.pointerId); } catch (er) { /* gone */ }
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    const dx = e.clientX - st.x0, dy = e.clientY - st.y0;
+    if (!st.on) {
+      if (Math.hypot(dx, dy) < 8) return;
+      st.ax = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+      if (st.ax === 'y' && st.touch) { st = null; return; }
+      st.on = true; el.classList.add('on'); st.x = st.ax === 'x' ? e.clientX : e.clientY;
+    }
+    const d = st.ax === 'x' ? dx : dy, sgn = d < 0 ? 1 : -1;   // pull the wall left to go right, up to go down
+    if (!st.A || st.A.sgn !== sgn) { st.A = axis(st.ax, sgn); if (st.A) st.A.sgn = sgn; }
+    if (!st.A) return;
+    const dtm = Math.max(1, e.timeStamp - st.t), pos = st.ax === 'x' ? e.clientX : e.clientY;
+    st.v = st.v * 0.6 + ((st.x - pos) / dtm) * 0.4; st.x = pos; st.t = e.timeStamp;
+    set(Math.abs(d) / st.A.px); e.preventDefault();
+  });
+  const end = (e) => {
+    if (!st || e.pointerId !== st.id) return; const s = st; st = null; el.classList.remove('on');
+    if (!s.on) return;
+    const flick = e.timeStamp - s.t < 120 && Math.abs(s.v) > 0.45 && s.A && Math.sign(s.v) === s.A.sgn;
+    if (s.A && s.A.j && (s.g > 0.3 || flick)) { app.sfx('tap'); go(s.A.j); return; }
+    W3.fly(s.H, { dur: W3.motion ? 0.45 : 0 });
+  };
+  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
+  return () => {
+    const r = W3.rect; el.style.transform = `translate(${r.x}px, ${r.y}px)`; el.style.width = r.w + 'px'; el.style.height = r.h + 'px';
+  };
+}
+
 export async function formulary(app, args) {
   const m = store.member(), ok = app.live(), view = app.view, marks = app.marks, W3 = app.world;
   const series = SERIES.find((s) => s.c === args[0]);
@@ -347,6 +428,7 @@ export async function formulary(app, args) {
   if (series) {
     const i = SERIES.indexOf(series), prev = SERIES[(i + 8) % 9], next = SERIES[(i + 1) % 9];
     view.innerHTML = `<div class="page shop"><nav class="crumbs" aria-label="You are here"><a href="#/formulary">Shop</a><span aria-current="page">${series.f}</span></nav>
+      ${seriesStrip(series)}
       <header><p class="label">${series.n}</p><h1 class="title">${series.f}</h1><p class="lead">${series.d}</p></header>
       <div class="pgrid">${series.items.map((r) => pcard(r)).join('')}</div>
       <nav class="pager" aria-label="Other Series"><a href="#/formulary/${prev.c}"><span class="label">${prev.n}</span>${prev.f}</a><a href="#/formulary/${next.c}"><span class="label">${next.n}</span>${next.f}</a></nav>
@@ -354,11 +436,21 @@ export async function formulary(app, args) {
       <p class="note" style="margin-top:18px">${LABEL_LINE} Supplied to verified institutions only.</p></div>`;
     // looking along the shelf turns the stand, so the vial in front is always the one under the hand
     const cards = $$('.pcard', view), mark = (k) => cards.forEach((a, j) => a.classList.toggle('at-front', j === k));
-    const front = (k) => { if (W3 && k < 3) W3.turn.set(+series.c, k); mark(k); };
+    const front = (k) => { if (W3) W3.turn.set(+series.c, k % 3); mark(k); };
     cards.forEach((a, j) => { a.addEventListener('pointerenter', () => front(j)); a.addEventListener('focus', () => front(j)); });
     mark(W3 ? W3.turn.at(+series.c) : 0);
-    const placeT = turner(app, +series.c, mark);
-    return { title: series.f, crumb: 'Shop', after: placeT, leave: () => { if (W3) W3.setNiche(0); } };
+    // the other cases stay labelled and in reach: the picture slides to a neighbour by hand, by arrow key or by its name
+    const go = (j) => { location.hash = '#/formulary/' + SERIES[j - 1].c; };
+    const placeL = F ? wallLabels(app, +series.c) : () => {};
+    const placeS = slider(app, +series.c, go);
+    const keys = (e) => {
+      if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+      const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[e.key]; if (!d || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const j = +series.c + d; if (j < 1 || j > 9) return;
+      e.preventDefault(); go(j);
+    };
+    document.addEventListener('keydown', keys);
+    return { title: series.f, crumb: 'Shop', after: () => { placeL(); placeS(); }, leave: () => { document.removeEventListener('keydown', keys); if (W3) W3.setNiche(0); } };
   }
   const hq = hashQuery();
   const FILTERS = [['all', 'All'], ['available', 'Available now'], ['review', 'In review'], ['library', 'Library only']].filter(([k]) => k === 'all' || (ALL.some((r) => r.status === k) && ALL.some((r) => r.status !== k)));
@@ -390,9 +482,9 @@ export async function formulary(app, args) {
   draw();
   // the nine cases in the picture are the nine Series: each is a link, and the case of whatever is under the hand lights
   if (F) {
-    marks.innerHTML = SERIES.map((s) => `<a class="niche" href="#/formulary/${s.c}" data-n="${+s.c}" aria-label="${s.n}, ${s.f}"><span>${s.c} ${s.f}</span></a>`).join('');
-    const hot = (n, on) => { const el = $(`.niche[data-n="${n}"]`, marks); if (el) el.classList.toggle('hot', on); if (W3) W3.setNiche(on ? +n : 0); };
-    marks.addEventListener('pointerover', (e) => { const a = e.target.closest('[data-n]'); if (a && W3) W3.setNiche(+a.dataset.n); });
+    marks.innerHTML = SERIES.map((s) => nicheLink(s)).join('');
+    const hot = (n, on) => { const el = $(`.niche[data-n="${n}"]`, marks); if (el) el.classList.toggle('hot', on); if (W3) W3.setNiche(on ? +n : 0); if (on) present(W3, +n); };
+    marks.addEventListener('pointerover', (e) => { const a = e.target.closest('[data-n]'); if (a && W3) { W3.setNiche(+a.dataset.n); present(W3, +a.dataset.n); } });
     marks.addEventListener('pointerout', () => { if (W3) W3.setNiche(0); });
     out.addEventListener('pointerover', (e) => { const a = e.target.closest('[data-n]'); if (a) hot(a.dataset.n, true); });
     out.addEventListener('pointerout', (e) => { const a = e.target.closest('[data-n]'); if (a) hot(a.dataset.n, false); });

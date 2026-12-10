@@ -274,8 +274,26 @@ body.film.film-day { --film-fg: #171C1F; --film-sh: rgba(242, 243, 239, .6); }
 /* case hotspots (Formulary): the wall is dark stone, so the marks are chalk */
 .niche { border: 1px solid transparent; border-radius: 2px; }
 .niche:hover, .niche:focus-visible, .niche.hot { border-color: rgba(242, 243, 239, .8); outline: none; }
-.niche span { position: absolute; left: 0; top: -20px; font-family: var(--mono); font-size: var(--s1); letter-spacing: .1em; color: var(--chalk); opacity: 0; }
-.niche:hover span, .niche:focus-visible span, .niche.hot span { opacity: 1; }
+/* every case is labelled at all times: a printed strip under it, like a laboratory shelf edge */
+.niche .strip { position: absolute; left: 0; right: 0; top: calc(100% + 7px); display: flex; align-items: center; gap: 7px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+  font-size: 13px; line-height: 1; letter-spacing: 0; text-transform: none; color: rgba(242, 243, 239, .78); transition: color .4s ease, transform .5s cubic-bezier(.16, 1, .3, 1); }
+.niche .strip b { font-family: var(--mono); font-weight: 400; font-size: 11px; color: rgba(242, 243, 239, .55); }
+.niche .strip i { flex: 0 0 auto; width: 14px; height: 3px; background: var(--tone); box-shadow: 0 0 0 1px rgba(242, 243, 239, .25); }
+.niche:hover .strip, .niche:focus-visible .strip, .niche.hot .strip, .niche.here .strip { color: var(--chalk); transform: translateY(2px); }
+#marks > .niche.here { border-color: rgba(242, 243, 239, .45); pointer-events: none; }
+@media (max-width: 860px) { .niche .strip { font-size: 11px; gap: 5px; top: calc(100% + 4px); } .niche .strip b { display: none; } .niche .strip i { width: 9px; } }
+/* on a Series page the picture slides to the neighbouring case by hand */
+.slider { cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
+.slider.on { cursor: grabbing; }
+/* the nine Series along the top of a Series page */
+.sstrip { display: flex; gap: 2px; margin: 14px 0 34px; overflow-x: auto; scrollbar-width: none; scroll-snap-type: x proximity; }
+.sstrip::-webkit-scrollbar { display: none; }
+.sstrip a { flex: 1 1 0; scroll-snap-align: start; display: flex; flex-direction: column; gap: 6px; padding: 10px 10px 9px 0; min-width: 64px; text-decoration: none; color: var(--dim); border-top: 1px solid var(--line); transition: color .3s ease, border-color .3s ease; }
+.sstrip a i { display: block; width: 18px; height: 3px; background: var(--tone); box-shadow: 0 0 0 1px rgba(23, 28, 31, .12); }
+.sstrip a .n { font-family: var(--mono); font-size: 11px; }
+.sstrip a .f { font-size: 12px; line-height: 1.2; }
+.sstrip a:hover, .sstrip a:focus-visible { color: var(--fg); border-top-color: var(--fg); }
+.sstrip a[aria-current] { color: var(--fg); border-top: 2px solid var(--fg); padding-top: 9px; }
 /* the stand in a case can be turned by hand */
 .turner { cursor: grab; touch-action: pan-y; -webkit-user-select: none; user-select: none; }
 .turner.on { cursor: grabbing; }
