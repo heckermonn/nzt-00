@@ -76,7 +76,7 @@ export const prefsOf = (m) => Object.fromEntries(PREF_KEYS.map((k) => [k, m[k] ?
 export function words(error) {
   const msg = (error && (error.message || error.error_description)) || '';
   if (/already registered|already exists/i.test(msg)) return 'An account already uses that email. Sign in instead, or use a different address.';
-  if (/invitation only|cannot be used/i.test(msg)) return 'This invitation can no longer be used to apply.';
+  if (/invitation only|cannot be used|Database error saving new user/i.test(msg)) return 'This invitation can no longer be used to apply.';
   if (/incomplete/i.test(msg)) return 'Something on the application is missing. Check each field and try again.';
   if (/password/i.test(msg) && /weak|short|characters|pwned|leaked/i.test(msg)) return 'Choose a longer or less common password.';
   if (/rate limit|too many/i.test(msg)) return 'Too many attempts. Wait a few minutes and try again.';

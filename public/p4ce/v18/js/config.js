@@ -10,6 +10,6 @@
 // Add ?local to the address to try the prototype even when a project is set.
 
 export const SUPABASE = {
-  url: '',    // e.g. 'https://abcdefghijklmnop.supabase.co'
-  key: '',    // e.g. 'sb_publishable_...'
+  url: 'https://zvqastvbhxygzuitekus.supabase.co',    // PR6 Canada (ca-central-1). e.g. 'https://abcdefghijklmnop.supabase.co'
+  key: 'sb_publishable_og2hM_hDdobP_4lY7bulPA_fdbasr7G',    // publishable, safe to be public. e.g. 'sb_publishable_...'
 };
