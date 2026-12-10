@@ -193,6 +193,33 @@ light as two textures), `combined` (metal and small parts, gloss as seen from th
 insignia: baked from the sculpted relief, drawn as a flat sheet). The manifest is rewritten after every group, so a
 half-finished bake leaves a partial `<zone>.json`; let a zone finish before loading it.
 
+### Models and light, reworked (10 Dec)
+
+Every model was gone over so the rooms read as built things and the light as light.
+
+- **Baking on a GPU.** `PR6_GPU=1` (or `--gpu`) switches Cycles to the machine's GPU (Metal on a Mac, else OptiX,
+  CUDA, HIP or oneAPI); without it the bake runs on four CPU threads as before. On an M1 Pro a zone takes five to seventeen minutes at 384 samples.
+  `blender -b --python-use-system-env --python world.py -- ...`
+  with `PYTHONPATH` pointing at a folder holding Pillow works with Blender's own Python.
+- **Light maps go where they are seen.** `shave(o, "-z", "+y", ...)` drops faces nobody can see (undersides, backs)
+  before the unwrap, which roughly doubles the density of most walls and floors. The Atrium's floor is in two
+  pieces (`floor_n` where the member stands, `floor` beyond), the benches have a group of their own, and each row of
+  Formulary cases has its own map (`lining0..2`). Light is dithered before it is written, so slow gradients do not
+  band.
+- **Stone grain.** `flag(g, grain=[metres, strength])` tells the page to lay `assets/world/grain.webp` (made by
+  `blender/grain.py`) over a group on the three planes of the building: a fine tooth and pits close by, a slow
+  mottle over metres. It averages to mid grey, so the baked tone of a wall is unchanged.
+- **Built things.** Chamfers on cast concrete and honed blocks; benches on a set-back foot; a kerb round the pool;
+  framed service doors; a slim dark frame round each Formulary case; in the alley, hinges, a ribbed skip on wheels,
+  louvred condensers on brackets, pallets made of boards, taped boxes, pipe straps and couplings.
+- **The vial** (`blender/formulary.py`): a 10R tubing vial with a push-up base, a rounded heel, an S shoulder and a
+  beaded lip; a glass wall with a real inside (`INNER`: 1.1 mm, thicker at the heel and base); a butyl stopper whose
+  flange lies on the lip; a spun aluminium seal rolled under the bead; a flip-off cap; a porous cake that stands a
+  little clear of the wall. `vial_mats()` gives the same materials to the bake and to the studio pictures. The page's
+  vials (`js/vials.js`) take the same profiles from the manifest and shade each part to match.
+- **Fonts for labels on a Mac:** `PR6_FONTS=<folder with freefont/ and dejavu/>` (the site's own woff2 files turned
+  into ttf); the default is still `/usr/share/fonts/truetype`.
+
 ### A08: the door answers
 
 The offer is made at the door the invitation opened, full screen. While it is read the rain stands still in the air
