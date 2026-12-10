@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createVials } from './vials.js';
+import { createAir } from './ambient.js';
 import { createCell } from './cell.js';
 
 const V3 = THREE.Vector3, DEG = Math.PI / 180;
@@ -84,6 +85,13 @@ void main(){
     #if LAMPS > 2
       L += toLin(texture2D(tD, vUv).rgb) * sLamp.z * wLamp.z;
     #endif
+  #endif
+  #ifdef CLOUDS
+    // high cloud passing over the roof: where this point's sunlight came through the sky, a slow shadow drifts. Only the
+    // sunlit part of the baked light is touched (the shade is sky and bounce, and stays).
+    { vec2 cq = vW.xz + vW.y / .62 * vec2(.8, -.22);
+      float sh = mix(.55, 1., smoothstep(.36, .62, fbm(cq * .028 + uTime * vec2(.010, .0035))));
+      L *= mix(1., sh, smoothstep(.45, 2.4, dot(L, vec3(.3, .55, .15)))); }
   #endif
   col = alb * L;
 #endif
@@ -253,6 +261,7 @@ export function createWorld(canvas, base = 'assets/world/') {
     if (zone === 'alley' && info.relief && g.startsWith('med')) defs.DISC = 1;
     if (lampNames.length) defs.LAMPS = lampNames.length;
     if (info.joints) defs.JOINTS = 1;
+    if (zone === 'atrium' && info.mode !== 'combined') defs.CLOUDS = 1;      // js/ambient.js
     if (info.reflect) { defs.REFLECT = 1; if (zone === 'alley') defs.WET = 1; }
     const m = new THREE.ShaderMaterial({
       vertexShader: BAKED_VS, fragmentShader: BAKED_FS, defines: defs, side: THREE.DoubleSide,
@@ -319,6 +328,7 @@ export function createWorld(canvas, base = 'assets/world/') {
       if (name === 'alley') buildAlley(Z);
       if (name === 'compass') buildCompass(Z);
       if (name === 'formulary') buildFormulary(Z);
+      if (name === 'atrium') Z.air = createAir({ Z, COMMON, common, haze: haze.atrium });
       if (name === 'archive') setLineage(W.lineage);
       if (name === 'passage') W.steles(false);
       return Z;
@@ -474,6 +484,8 @@ export function createWorld(canvas, base = 'assets/world/') {
     drop: (n, push) => { const k = vials ? vials.drop(n, push) : 0; (W._turns || (W._turns = {}))[n] = k; return k; },
     at: (n) => (vials ? vials.at(n) : (W._turns && W._turns[n]) || 0),
   };
+  /** Where vial k of bay n stands in the cabinet (Blender coordinates, the Formulary's frame), or null. */
+  W.vialAt = (n, k) => (vials && vials.pos ? vials.pos(n, k) : null);
   /** Brighten one niche (1 to 9), or none. */
   W.setNiche = (n) => { W._niche = n || 0; };
   function setLineage(sym) { W.lineage = sym; const Z = W.zones.archive; if (!Z) return; for (const s of SYMS) { const m = Z.meshes['face_' + s]; if (m) m.visible = s === sym; } }
@@ -666,7 +678,7 @@ export function createWorld(canvas, base = 'assets/world/') {
     W.compassT += (W.compassGoal - W.compassT) * (W.motion ? 1 - Math.pow(0.08, dt) : 1);
     W.compassHeadT += (W.compassHead - W.compassHeadT) * (W.motion ? 1 - Math.pow(0.0015, dt) : 1); W.compassPointT += (W.compassPoint - W.compassPointT) * (W.motion ? 1 - Math.pow(0.02, dt) : 1);
     updateBlades(W.compassT, time);
-    if (vials) vials.update(dt, W.motion);
+    if (vials) vials.update(dt, W.motion, W._niche, W._wall);
     // adapt: if frames are slow, lower the resolution, then the mirror
     if (dt > 0 && W.motion) { slow = slow * 0.95 + (dt > 0.034 ? 1 : 0) * 0.05; if (slow > 0.6 && time - last > 2) { last = time; slow = 0; if ((W.dpr || Math.min(devicePixelRatio || 1, 2)) > 1) { W.dpr = Math.max(1, (W.dpr || Math.min(devicePixelRatio || 1, 2)) - 0.5); W.resize(); } else if ((W.reflScale ?? 0.5) > 0.26) { W.reflScale = 0.25; W.resize(); } } }
     // the rooms beyond the Atrium stand in the haze of the court and come out of it as the camera nears them

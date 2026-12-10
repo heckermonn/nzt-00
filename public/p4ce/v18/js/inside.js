@@ -298,37 +298,6 @@ const nicheRect = (F, i) => {
   if (!F) return null; const r = F.info.rects && F.info.rects['n' + i]; if (r) return r;
   const p = F.info.marks['n' + i]; return p ? [[p[0] - 0.11, p[1] - 0.12], [p[0] + 0.11, p[1] + 0.12]] : null;
 };
-// The stand in a case turns by hand: drag sideways on the picture and it follows; let go and it settles on the
-// nearest vial. The same choice is always there as links in the page, so this is an extra way and never the only one.
-function turner(app, c, onPick) {
-  const W3 = app.world, marks = app.marks; if (!W3) return () => {};
-  const el = document.createElement('div'); el.className = 'turner'; el.setAttribute('aria-hidden', 'true'); marks.appendChild(el);
-  const d = (W3.zones.formulary && W3.zones.formulary.man.anchors.dims) || { ring: 0.305, NW: 1.8 };
-  let id = null, x = 0, t = 0, v = 0, moved = 0, tot = 0, on = false;
-  const perPx = () => { const b = app.box('n' + c); return 1 / Math.max(36, (b ? b.w : 300) * d.ring / d.NW); };
-  el.addEventListener('pointerdown', (e) => { if (e.button) return; id = e.pointerId; x = e.clientX; t = e.timeStamp; v = 0; moved = 0; tot = 0; on = false; try { el.setPointerCapture(id); } catch (er) { /* gone */ } });
-  el.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== id) return; const dx = e.clientX - x, dt = Math.max(1, e.timeStamp - t); moved += Math.abs(dx);
-    if (!on && moved < 6) return;
-    if (!on) { on = true; el.classList.add('on'); }
-    const da = dx * perPx(); W3.turn.by(c, da); tot += da; v = v * 0.6 + (da / dt) * 400; x = e.clientX; t = e.timeStamp; e.preventDefault();
-  });
-  const end = (e) => {
-    if (e.pointerId !== id) return; id = null; el.classList.remove('on'); if (!on) return; on = false;
-    // a short pull is enough to ask for the next vial; a flick carries on the way it was going
-    const flick = e.timeStamp - t > 120 ? 0 : v * 0.22, pull = Math.abs(tot) > 0.38 ? Math.sign(tot) * 0.7 : 0;
-    const k = W3.turn.drop(c, Math.max(-1.3, Math.min(1.3, flick + pull))); app.sfx('tap'); onPick(k);
-  };
-  el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
-  // the drag surface is the case as far as the picture shows it, and never reaches over the page
-  return () => {
-    const b = app.box('n' + c), r = W3.rect; if (!b) { el.style.visibility = 'hidden'; return; }
-    const x0 = Math.max(b.x, r.x), y0 = Math.max(b.y, r.y), x1 = Math.min(b.x + b.w, r.x + r.w), y1 = Math.min(b.y + b.h, r.y + r.h);
-    el.style.visibility = x1 > x0 + 8 && y1 > y0 + 8 ? '' : 'hidden';
-    el.style.transform = `translate(${x0.toFixed(1)}px, ${y0.toFixed(1)}px)`; el.style.width = Math.max(0, x1 - x0).toFixed(1) + 'px'; el.style.height = Math.max(0, y1 - y0).toFixed(1) + 'px';
-  };
-}
-
 // ---------------------------------------------------------------------------------------------- the wall, by hand
 // Every case carries its Series' number and name in the picture at all times (a printed strip under the case, as on
 // a laboratory shelf), so nothing has to be hovered to be read. The hover is kept for the case itself: it lights up
@@ -351,25 +320,22 @@ function wallLabels(app, c) {
   });
   return () => { for (const a of els) app.place(a, 'n' + a.dataset.n); };
 }
-// Slide along the wall: drag the picture and the camera travels with the hand toward the neighbouring case (sideways
-// to the Series before or after, up and down between shelves with a mouse). Past a third of the way, or with a flick,
-// that Series opens and the camera finishes the move from where the hand left it; short of that it eases home.
-// Off the ends of the wall it gives a little and comes back. Touch keeps vertical scrolling for the page.
-function slider(app, c, go) {
-  const W3 = app.world, S = app.shots, marks = app.marks; if (!W3 || !S) return () => {};
+// Slide by hand: drag the picture and the camera travels with the hand toward the neighbour (the next bay of the
+// cabinet on a Series page, the next vial on the rack on a record). Past a third of the way, or with a flick, that one
+// opens and the camera finishes the move from where the hand left it; short of that it eases home. Off the ends it
+// gives a little and comes back. With a mouse, up and down work too (between shelves, or between tiers); touch keeps
+// vertical scrolling for the page. o: { pose(j), next(axis, sign) -> j or 0, at(j) -> [x, y] on screen, go(j) }.
+function slider(app, o) {
+  const W3 = app.world, marks = app.marks; if (!W3 || !app.shots) return () => {};
   const el = document.createElement('div'); el.className = 'slider'; el.setAttribute('aria-hidden', 'true'); marks.prepend(el);
-  const home = () => S.pose('niche', c, 'pane');
-  const centre = (n) => { const b = app.box('n' + n); return b ? [b.x + b.w / 2, b.y + b.h / 2] : null; };
   let st = null;
   const axis = (ax, sgn) => {
-    // the Series that way, the camera's way there, and how far the hand must go for the whole step
-    const step = ax === 'x' ? 1 : 3, j = c + sgn * step, ok = j >= 1 && j <= 9, other = c - sgn * step;
-    const H = st.H, P = ok ? S.pose('niche', j, 'pane') : (other >= 1 && other <= 9 ? S.pose('niche', other, 'pane') : null);
+    const j = o.next(ax, sgn), other = o.next(ax, -sgn), P = j ? o.pose(j) : other ? o.pose(other) : null;
     if (!P) return null;
-    const dp = P.p.clone().sub(H.p), dt = P.t.clone().sub(H.t); if (!ok) { dp.negate(); dt.negate(); }
-    const a = centre(c), b = centre(ok ? j : other), k = ax === 'x' ? 0 : 1;
+    const dp = P.p.clone().sub(st.H.p), dt = P.t.clone().sub(st.H.t); if (!j) { dp.negate(); dt.negate(); }
+    const a = o.at(0), b = o.at(j || other), k = ax === 'x' ? 0 : 1;
     const px = a && b ? Math.max(80, Math.abs(b[k] - a[k])) : (ax === 'x' ? W3.rect.w : W3.rect.h) * 0.7;
-    return { j: ok ? j : 0, dp, dt, px };
+    return { j, dp, dt, px };
   };
   const set = (f) => {
     const A = st.A; if (!A) return;
@@ -378,7 +344,7 @@ function slider(app, c, go) {
   };
   el.addEventListener('pointerdown', (e) => {
     if (e.button) return; W3.halt();
-    st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: e.clientX, t: e.timeStamp, v: 0, on: false, ax: null, A: null, H: home(), g: 0, touch: e.pointerType === 'touch' };
+    st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, t: e.timeStamp, v: 0, on: false, ax: null, A: null, H: o.pose(0), g: 0, touch: e.pointerType === 'touch' };
     try { el.setPointerCapture(e.pointerId); } catch (er) { /* gone */ }
   });
   el.addEventListener('pointermove', (e) => {
@@ -390,7 +356,7 @@ function slider(app, c, go) {
       if (st.ax === 'y' && st.touch) { st = null; return; }
       st.on = true; el.classList.add('on'); st.x = st.ax === 'x' ? e.clientX : e.clientY;
     }
-    const d = st.ax === 'x' ? dx : dy, sgn = d < 0 ? 1 : -1;   // pull the wall left to go right, up to go down
+    const d = st.ax === 'x' ? dx : dy, sgn = d < 0 ? 1 : -1;   // pull the picture left to go right, up to go further
     if (!st.A || st.A.sgn !== sgn) { st.A = axis(st.ax, sgn); if (st.A) st.A.sgn = sgn; }
     if (!st.A) return;
     const dtm = Math.max(1, e.timeStamp - st.t), pos = st.ax === 'x' ? e.clientX : e.clientY;
@@ -401,7 +367,7 @@ function slider(app, c, go) {
     if (!st || e.pointerId !== st.id) return; const s = st; st = null; el.classList.remove('on');
     if (!s.on) return;
     const flick = e.timeStamp - s.t < 120 && Math.abs(s.v) > 0.45 && s.A && Math.sign(s.v) === s.A.sgn;
-    if (s.A && s.A.j && (s.g > 0.3 || flick)) { app.sfx('tap'); go(s.A.j); return; }
+    if (s.A && s.A.j && (s.g > 0.3 || flick)) { app.sfx('tap'); o.go(s.A.j); return; }
     W3.fly(s.H, { dur: W3.motion ? 0.45 : 0 });
   };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
@@ -409,6 +375,23 @@ function slider(app, c, go) {
     const r = W3.rect; el.style.transform = `translate(${r.x}px, ${r.y}px)`; el.style.width = r.w + 'px'; el.style.height = r.h + 'px';
   };
 }
+// the Series page: slide to the next bay (sideways through the numbers, up and down between shelves)
+const baySlider = (app, c, go) => slider(app, {
+  pose: (j) => app.shots.pose('niche', j || c, 'pane'),
+  next: (ax, sgn) => { const j = c + sgn * (ax === 'x' ? 1 : 3); return j >= 1 && j <= 9 ? j : 0; },
+  at: (j) => { const b = app.box('n' + (j || c)); return b ? [b.x + b.w / 2, b.y + b.h / 2] : null; },
+  go,
+});
+// a record: slide along the rack to the next vial (sideways), or to the tier behind or in front (up and down)
+const vialSlider = (app, c, k, n, go) => {
+  const W3 = app.world, V = W3 && W3.vialAt;
+  return slider(app, {
+    pose: (j) => app.shots.pose('record', { i: c, k: j ? j - 1 : k }, 'pane'),
+    next: (ax, sgn) => { const kk = k + sgn * (ax === 'x' ? 1 : 5); return kk >= 0 && kk < n ? kk + 1 : 0; },
+    at: (j) => { const p = V && V(c, j ? j - 1 : k); if (!p) return null; const q = W3.project(W3.pt('formulary', [p[0], p[1], p[2] + 0.37])); return [q[0], q[1]]; },
+    go: (j) => go(j - 1),
+  });
+};
 
 export async function formulary(app, args) {
   const m = store.member(), ok = app.live(), view = app.view, marks = app.marks, W3 = app.world;
@@ -442,7 +425,7 @@ export async function formulary(app, args) {
     // the other cases stay labelled and in reach: the picture slides to a neighbour by hand, by arrow key or by its name
     const go = (j) => { location.hash = '#/formulary/' + SERIES[j - 1].c; };
     const placeL = F ? wallLabels(app, +series.c) : () => {};
-    const placeS = slider(app, +series.c, go);
+    const placeS = baySlider(app, +series.c, go);
     const keys = (e) => {
       if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
       const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[e.key]; if (!d || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
@@ -514,8 +497,8 @@ export async function record(app, args) {
   app.amb('inside');
   // its vial comes round to the front of its stand while the camera moves in
   const W3 = app.world, k = s.items.indexOf(r);
-  if (W3) { W3.setNiche(+s.c); if (k < 3) W3.turn.set(+s.c, k); }
-  await pane(app, 'record', +s.c, 'formulary', (S, F) => { const rc = nicheRect(F, +s.c); return rc ? app.fit(S, rc, 0.66) : { cx: 0.5, cy: 0.5, zoom: 1 }; }, { need: 1 }); if (!ok()) return null;
+  if (W3) { W3.setNiche(+s.c); W3.turn.set(+s.c, k); }
+  await pane(app, 'record', { i: +s.c, k }, 'formulary', (S, F) => { const rc = nicheRect(F, +s.c); return rc ? app.fit(S, rc, 0.66) : { cx: 0.5, cy: 0.5, zoom: 1 }; }, { need: 1 }); if (!ok()) return null;
   const able = canOrder(r), missing = CHECKS.filter(([k]) => !r.checks[k]).map(([, t]) => t.toLowerCase());
   // The essentials come first: what it is, which size, how many. Everything else follows in the member's own order:
   // the Compass sets it (what a useful result looks like, how much detail, whether safety leads), and "Show first" on
@@ -579,8 +562,9 @@ export async function record(app, args) {
     });
   }
   // turning the stand by hand opens the record that comes to the front
-  const placeT = turner(app, +s.c, (kk) => { if (kk !== k && s.items[kk]) app.go('#/record/' + s.items[kk].id); });
-  return { title: r.name, crumb: 'Shop', after: placeT, leave: () => { if (W3) W3.setNiche(0); } };
+  // the rack by hand: slide along it to the next vial and its record opens
+  const placeT = vialSlider(app, +s.c, k, s.items.length, (kk) => { if (kk !== k && s.items[kk]) app.go('#/record/' + s.items[kk].id); });
+  return { title: r.name, crumb: 'Shop', after: placeT, leave: () => { if (W3) { W3.setNiche(0); W3.turn.set(+s.c, -1); } } };
 }
 
 // ---------------------------------------------------------------------------------------------- order list and orders (A15)

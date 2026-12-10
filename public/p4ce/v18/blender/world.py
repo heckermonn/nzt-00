@@ -597,9 +597,8 @@ def compass():
 
 # =============================================================================================== FORMULARY
 def formulary():
-    """Built in formulary.py (shared with the still pictures). The vials stand in the light while it is baked, so the
-    cases carry their shadows; the tops of the stands are baked a second time without them, so the page can turn the
-    shadows with a stand."""
+    """Built in formulary.py (shared with the still pictures): the cold cabinet. The vials stand in the light while it
+    is baked, so the racks carry their shadows; the page draws the vials and the frosted doors itself."""
     import formulary as FM
     sc = C.setup(512, a.samples, bounces=12)
 
@@ -609,7 +608,6 @@ def formulary():
     anch, vials, opts = FM.build(K)
     C.camera((0, -13.6, 4.6), (0, FM.YW, 4.72), lens=49)
     ANCH.update(anch); ANCH.update(origin=[-20.2, A_FAR + 4 + FM.HD, 0.02])
-    opts.update(keep_uv=["pads"], without=dict(pads=vials))
     return opts
 
 

@@ -2,7 +2,7 @@
 js/catalog.js). One label wraps three fifths of the way round a vial, so only its middle is read from the front:
 the record sits there, the series to its left, the handling line to its right.
 
-  python labels.py OUT_DIR [ATLAS.webp]     OUT_DIR/<id>.png for Cycles; the atlas (3 across, 9 down) for the page
+  python labels.py OUT_DIR [ATLAS.webp]     OUT_DIR/<id>.png for Cycles; the atlas (8 across, every record in catalogue order) for the page
 """
 import json, os, sys
 from PIL import Image, ImageDraw, ImageFont
@@ -112,10 +112,12 @@ if __name__ == "__main__":
     for r in recs:
         ims[r["id"]] = label(r); ims[r["id"]].save(os.path.join(out, r["id"] + ".png"))
     if len(sys.argv) > 2:
-        cw, ch = 640, 224
-        atlas = Image.new("RGB", (cw * 3, ch * 9), PAPER)
-        for r in recs:
-            if r["i"] > 3: continue                # the atlas carries the three vials that stand in each case
-            atlas.paste(ims[r["id"]].resize((cw, ch), Image.LANCZOS), ((r["i"] - 1) * cw, (int(r["c"]) - 1) * ch))
+        # every record, in catalogue order (Series, then number), eight to a row: the cold cabinet shows them all.
+        # 8 x 480 = 3840 px wide, under the 4096 px a phone's GPU can take.
+        cw, ch, cols = 480, 168, 8
+        order = sorted(recs, key=lambda r: (r["c"], r["i"])); rows = (len(order) + cols - 1) // cols
+        atlas = Image.new("RGB", (cw * cols, ch * rows), PAPER)
+        for j, r in enumerate(order):
+            atlas.paste(ims[r["id"]].resize((cw, ch), Image.LANCZOS), ((j % cols) * cw, (j // cols) * ch))
         atlas.save(sys.argv[2], "WEBP", quality=88, method=6)
         print("atlas", atlas.size, os.path.getsize(sys.argv[2]) // 1024, "KB")
