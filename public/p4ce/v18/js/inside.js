@@ -30,7 +30,7 @@ const bindSave = (root, m) => root.addEventListener('click', (e) => { const b = 
 const pcard = (r, o = {}) => {
   const able = canOrder(r);
   return `<a class="pcard" href="#/record/${r.id}" data-n="${+r.c}" data-i="${r.i - 1}">
-    <span class="pc-pic"><img src="assets/vials/${r.id}.webp" width="456" height="760" alt="" loading="lazy" decoding="async"><span class="pc-no">${r.id.slice(-4)}</span>${able ? '' : `<span class="pc-st">${statusOf(r).label}</span>`}</span>
+    <span class="pc-pic"><img src="assets/vials/${r.id}.webp" width="456" height="760" alt="" loading="lazy" decoding="async"><span class="pc-no"><i class="tone" style="--tone:${seriesOf(r).tone}" aria-hidden="true"></i>${r.id.slice(-4)}</span>${able ? '' : `<span class="pc-st">${statusOf(r).label}</span>`}</span>
     <span class="pc-t">${r.name}</span>
     <span class="pc-d">${o.series ? seriesOf(r).f : r.cls}</span>
     <span class="pc-p">${able ? 'From ' + cad(r.sizes[0].price) : r.status === 'library' ? 'Information only' : 'Not yet offered'}</span></a>`;

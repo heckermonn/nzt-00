@@ -13,6 +13,7 @@ import { ORDER_STATE, DESC } from './institution.js';
 import * as OUT from './outside.js';
 import * as IN from './inside.js';
 import { passage } from './film.js';
+import { txMode, txChip, EASE } from './tx.js';
 
 const CHALK = [0.949, 0.953, 0.937], NIGHT = [0.043, 0.055, 0.063];
 const man = await fetch('assets/scenes/manifest.json').then((r) => r.json()).catch(() => ({ frames: {} }));
@@ -20,6 +21,7 @@ const man = await fetch('assets/scenes/manifest.json').then((r) => r.json()).cat
 const W = /[?&]still\b/.test(location.search) ? null : createWorld($('#stage'));
 let stage = null;
 if (W) document.body.classList.add('gl3'); else { document.body.classList.add('no-gl'); stage = createStill($('#still'), man, 'assets/scenes/'); }
+if (/[?&]tx=/.test(location.search)) window.__W = W;     // review timing hook (tests)
 const keeper = W ? createKeeper($('#keeper')) : null;
 const rm = matchMedia('(prefers-reduced-motion: reduce)');
 const narrowMQ = matchMedia('(max-width: 860px)');
@@ -105,7 +107,8 @@ app.scene = async ({ layout, theme, shot, arg, frame, view: vf, need = 0, tiles,
     stage.viewA = F && vf ? vf(stage, F) : { cx: 0.5, cy: 0.5, zoom: 1 };
     return F;
   }
-  const was = { ...state };
+  const was = { ...state }, X = txMode(), B = document.body;
+  B.classList.remove('tx-cover', 'tx-un');
   if (layout === 'off') { W.halt(); setLayout(layout, theme); state.shot = null; return null; }
   const zone = shots.zoneOf(shot), isIn = zone !== 'alley';
   W.setSide(doorSide());
@@ -121,22 +124,50 @@ app.scene = async ({ layout, theme, shot, arg, frame, view: vf, need = 0, tiles,
   if (through) { await W.need(['alley', 'passage', 'atrium']); if (!ok()) return null; }
   W.show(through ? ['alley', ...INSIDE] : isIn ? INSIDE : ['alley']);
   if (isIn) for (const z of INSIDE) W.load(z).catch(() => {});       // the other rooms arrive behind the haze
+  // styles A and C (js/tx.js): a change of room happens behind the sheet instead of along a flight
+  const cut = !!X.cut && !hidden && app.motion() && !through && isIn && !!was.zone && was.zone !== 'alley' && was.zone !== zone;
+  if (cut) { B.style.setProperty('--tx-cover', X.cover + 's'); B.style.setProperty('--tx-un', X.uncover + 's'); B.classList.add('tx-cover'); }
   setLayout(layout, theme);
   const pose = shots.pose(shot, arg, layout);
   state.shot = shot; state.arg = arg; state.zone = zone;
   if (hidden || !app.motion() || (was.zone === 'alley') !== (zone === 'alley') && !through) { W.halt(); await W.fly(pose, { dur: 0 }); return {}; }
+  if (cut) {
+    const fwd = (P, share, most) => { const v = P.t.clone().sub(P.p), L = v.length(); return v.multiplyScalar(Math.min(most, L * share) / Math.max(L, 1e-6)); };
+    if (X.cut === 'dive') {
+      // push into the room being left while the sheet comes over
+      const here = { p: W.cam.p.clone(), t: W.cam.t.clone() }, v = fwd(here, 0.4, 3.2);
+      W.fly({ p: here.p.add(v), t: here.t.add(v), fov: W.cam.fov * 0.82 }, { dur: X.cover, ease: EASE.dive });
+    }
+    await app.wait(X.cover + 0.03);
+    if (!ok()) { B.classList.remove('tx-cover'); return null; }
+    W.halt();
+    if (X.cut === 'dive') {
+      // arrive a little further in, on a longer lens, and settle back to the screen's own place
+      const v = fwd(pose, 0.22, 1.8);
+      await W.fly({ ...pose, p: pose.p.clone().add(v), t: pose.t.clone().add(v), fov: pose.fov * 0.88 }, { dur: 0 });
+      W.fly(pose, { dur: X.settle, ease: EASE.settle });
+    } else await W.fly(pose, { dur: 0 });
+    B.classList.add('tx-un'); B.classList.remove('tx-cover');
+    setTimeout(() => B.classList.remove('tx-un'), X.uncover * 1000 + 80);
+    return ok() ? {} : null;
+  }
   let o = {}, d = dur ?? 1.2;
   if (through) {
     // a returning member: the door they were admitted by opens, and the passage carries them in
     const D = W.doors[doorSide()]; app.sfx('lock');
     app.tween(1.5, (k) => { if (D) D.open = k; }, ease.io).then(() => {});
-    o = { via: shots.through(doorSide()), look: 0.55 }; d = 5.4;
-  } else if (was.zone !== zone) { o = shots.via(was.zone, zone); d = Math.min(5.0, Math.max(1.6, 0.9 + shots.length(W.cam.p, o.via, pose.p) / 44)); }
+    o = { via: shots.through(doorSide()), look: 0.55 }; d = X.through;
+  } else if (was.zone !== zone) {
+    o = shots.via(was.zone, zone); const L = shots.length(W.cam.p, o.via, pose.p);
+    if (X.fly) { d = X.fly(L); o.ease = EASE.express; o.kick = X.kick; } else d = Math.min(5.0, Math.max(1.6, 0.9 + L / 44));
+  } else if (zone === 'alley') d *= X.out;
+  else if (X.room) d = Math.min(d, X.room);
   const flight = W.fly(pose, { dur: d, ...o });
   if (through) flight.then(() => { const D = W.doors[doorSide()]; if (D) D.open = 0; if (state.zone !== 'alley') W.show(INSIDE); });
   // the page may arrive while the camera is still settling
   // (on a phone the page is most of the screen, so it does not wait as long for the picture above it)
-  await Promise.race([flight, app.wait(through ? d - 0.7 : app.narrow() ? Math.min(d * 0.45, 1.3) : Math.min(d * 0.62, 2.6))]);
+  const lag = X.k === 'now' ? (app.narrow() ? Math.min(d * 0.45, 1.3) : Math.min(d * 0.62, 2.6)) : Math.min(d * 0.3, 0.4);
+  await Promise.race([flight, app.wait(through ? d - 0.7 : lag)]);
   return ok() ? {} : null;
 };
 /** View that fits a rectangle [[x0,y0],[x1,y1]] of the frame into a share of the window (stills only). */
@@ -184,6 +215,8 @@ async function route() {
   if (r.m && !m) { try { sessionStorage.setItem('pr6.next', location.hash); } catch (e) { /* ignore */ } return app.go(store.hasMembers() ? '#/sign-in' : '#/'); }
   if (r.inv && !inv) return app.go('#/');
   if (name === '' && m && !inv) return app.go('#/atrium');
+  const X = txMode();
+  view.style.transition = app.motion() ? `opacity ${X.fadeOut}s` : 'none';
   view.classList.add('leaving'); view.style.opacity = 0;
   let res = null;
   try { res = await r.v(app, args); } catch (e) { console.error(e); view.innerHTML = `<div class="page"><h1 class="title">Something went wrong on this page.</h1><p class="lead">Nothing was lost. <a href="#/support">Contact support</a> or go <a href="${m ? '#/atrium' : '#/'}">back to the start</a>.</p></div>`; }
@@ -200,7 +233,7 @@ async function route() {
   }
   document.body.dataset.route = name;
   chrome(); renderProto(); onScroll();
-  view.style.transition = app.motion() ? 'opacity .45s' : 'none'; view.style.opacity = 1; view.classList.remove('leaving');
+  view.style.transition = app.motion() ? `opacity ${X.fadeIn}s` : 'none'; view.style.opacity = 1; view.classList.remove('leaving');
   document.body.classList.remove('booting');
   if (!cur.keepScroll) window.scrollTo(0, 0);
   const h = $('h1', view); if (h && !cur.noFocus) { h.tabIndex = -1; h.focus({ preventScroll: true }); }
@@ -371,6 +404,7 @@ addEventListener('hashchange', route);
 $('#proto').addEventListener('toggle', renderProto);
 
 setLayout('full', 'outside');
+txChip(() => {});
 if (W) { W.resize(); Object.assign(W.rect, shots.rect('full')); } else { stage.resize(); stage.fadeAmt = 0; }
 $('#snd').textContent = 'Sound off'; store.setPref('sound', false);   // sound never starts by itself
 requestAnimationFrame(frame);

@@ -4,6 +4,8 @@
 // stand: the glass reflects the two lines of light at the sides of its case and bends the bright back of the case
 // into view at its edges. Each vial carries its own record's printed label.
 import * as THREE from 'three';
+import { SERIES } from './catalog.js';
+const toneLin = (h) => [1, 3, 5].map((k) => { const c = parseInt(h.slice(k, k + 2), 16) / 255; return c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4; });
 
 const TAU = Math.PI * 2, THIRD = TAU / 3;
 
@@ -140,7 +142,7 @@ export function createVials(o) {
     for (let k = 0; k < 3; k++) {
       const a = -Math.PI / 2 + k * THIRD, v = new THREE.Group();
       v.position.set(d.ring * Math.cos(a), 0.004, -d.ring * Math.sin(a)); v.rotation.y = Math.atan2(Math.cos(a), -Math.sin(a)); st.add(v);
-      const cap = d.caps[i];
+      const cap = SERIES[i] ? toneLin(SERIES[i].tone) : d.caps[i];          // the Series colour (catalog.js), not the bake's
       const sm = new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: SOLID_FS(COMMON), side: THREE.DoubleSide,
         uniforms: { ...common(), ...U, uHaze: haze, uFoot: foot, uCap: { value: new THREE.Vector3(cap[0], cap[1], cap[2]) }, uCell: { value: new THREE.Vector4(k / 3, 1 - (i + 1) / 9, 1 / 3, 1 / 9) } } });
       v.add(new THREE.Mesh(solid, sm));

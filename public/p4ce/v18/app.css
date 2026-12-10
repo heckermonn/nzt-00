@@ -72,6 +72,9 @@ body.no-gl.stage-pane #scene, body.no-gl.stage-pane #marks { top: var(--bar); ri
 .gl3.still #paper, .gl3.booting #paper { transition: none; }
 .gl3.stage-pane #paper { clip-path: inset(0 0 0 var(--pane-w)); }
 .gl3.stage-off #paper { clip-path: inset(0); }
+/* styles A and C (js/tx.js): the same sheet covers a change of room, then draws off to the new screen's layout */
+.gl3.tx-cover #paper { clip-path: inset(0) !important; transition-duration: var(--tx-cover, .3s); transition-timing-function: cubic-bezier(.65, 0, .35, 1); }
+.gl3.tx-un #paper { transition-duration: var(--tx-un, .5s); }
 .gl3 #keeper { display: none !important; }
 @media (max-width: 860px) {
   .gl3 #paper { clip-path: inset(100% 0 0 0); }
@@ -529,6 +532,7 @@ body.still .hero-cue i { animation: none; }
 .pc-d { font-size: var(--s2); color: var(--dim); line-height: 1.35; margin-top: 2px; }
 .pc-p { font-family: var(--mono); font-size: var(--s2); margin-top: 8px; font-variant-numeric: tabular-nums; }
 .pcard:has(.pc-st) .pc-p { color: var(--dim); }
+.pc-no .tone { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: var(--tone); box-shadow: inset 0 0 0 1px rgba(23, 28, 31, .22); margin-right: 7px; vertical-align: -1px; }
 .pcard.at-front .pc-no::before { content: ''; display: inline-block; width: 10px; height: 1px; background: var(--orange); vertical-align: middle; margin-right: 6px; }
 .rail { display: grid; grid-auto-flow: column; grid-auto-columns: clamp(180px, 20vw, 280px); gap: 20px; overflow-x: auto; scroll-snap-type: x proximity; margin: 0 calc(-1 * var(--pad)); padding: 4px var(--pad) 18px; scroll-padding-left: var(--pad); scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
 .rail > * { scroll-snap-align: start; }
@@ -626,6 +630,11 @@ body.still .hero-cue i { animation: none; }
 }
 
 /* ---------------------------------------------------------------- prototype scaffold (not part of the product) */
+#txchip { position: fixed; z-index: 31; right: 12px; bottom: 12px; display: flex; align-items: center; gap: 2px; padding: 4px; background: rgba(11, 14, 16, .88); border: 1px dashed rgba(233, 236, 232, .5); font: 11px/1 var(--mono); color: #E9ECE8; letter-spacing: .08em; text-transform: uppercase; }
+#txchip span { padding: 0 8px 0 6px; color: #B7C3CA; }
+#txchip button { min-width: 34px; height: 30px; padding: 0 8px; border: 1px solid transparent; color: #E9ECE8; font: inherit; cursor: pointer; background: none; }
+#txchip button[aria-pressed=true] { background: #E9ECE8; color: #0B0E10; }
+@media (max-width: 860px) { #txchip { right: 8px; bottom: 8px; } #txchip span { display: none; } }
 #proto { position: fixed; z-index: 30; left: 12px; bottom: 12px; font-family: var(--mono); font-size: 11px; line-height: 1.5; color: #E9ECE8; max-width: min(340px, calc(100vw - 24px)); }
 #proto summary { list-style: none; cursor: pointer; display: inline-block; padding: 6px 10px; background: rgba(11, 14, 16, .86); border: 1px dashed rgba(233, 236, 232, .5); letter-spacing: .1em; text-transform: uppercase; }
 #proto summary::-webkit-details-marker { display: none; }

@@ -537,7 +537,7 @@ export function createWorld(canvas, base = 'assets/world/') {
     }
     const via = opts.via || [];
     const curve = via.length ? new THREE.CatmullRomCurve3([a.p, ...via, b.p], false, 'centripetal') : null;
-    fly = { a, b, curve, dur, t0: null, ease: opts.ease || io, back: !!opts.back, look: opts.look ?? (via.length ? 0.7 : 0), res };
+    fly = { a, b, curve, dur, t0: null, ease: opts.ease || io, back: !!opts.back, look: opts.look ?? (via.length ? 0.7 : 0), kick: opts.kick || 0, res };
   });
   W.flying = () => !!fly;
   /** The eye's path for the move in progress, as n points (tests check it against the walls). */
@@ -556,6 +556,8 @@ export function createWorld(canvas, base = 'assets/world/') {
     W.cam.t.copy(_lt);
     // the part of the window the picture is seen through follows the page as it slides (app.css, #paper), not the flight
     apply(a, b, k, k, 1 - Math.pow(1 - clamp((time - fly.t0) / Math.min(fly.dur, 0.95)), 4));
+    // a short breath of the lens while it moves fast (style B, js/tx.js)
+    if (fly.kick) W.cam.fov += fly.kick * Math.sin(Math.PI * k);
     if (raw >= 1) { const r = fly.res; fly = null; r(); }
   };
   /** Stop a flight where it is (the next one starts from here). */

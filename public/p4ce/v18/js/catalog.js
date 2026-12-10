@@ -8,16 +8,17 @@
 export const SAMPLE = false;
 
 export const SERIES = [
-  { c: '01', f: 'Reference standards', d: 'Analytical standards and system-suitability materials for method work.' },
-  { c: '02', f: 'Metabolic research', d: 'Materials used in metabolic and endocrine signalling models.' },
-  { c: '03', f: 'Musculoskeletal research', d: 'Materials used in muscle, tendon and bone cell and tissue models.' },
-  { c: '04', f: 'Mitochondrial and bioenergetics', d: 'Materials used in mitochondrial function and cellular energy assays.' },
-  { c: '05', f: 'Tissue and wound-healing models', d: 'Materials used in cell migration, matrix and wound-closure models.' },
-  { c: '06', f: 'Neuroscience', d: 'Materials used in neuronal signalling and receptor-binding studies.' },
-  { c: '07', f: 'Circadian research', d: 'Materials used in circadian and neuroendocrine rhythm studies.' },
-  { c: '08', f: 'Dermatology and cosmetic science', d: 'Materials used in keratinocyte, fibroblast and skin-model research.' },
-  { c: '09', f: 'Cellular ageing', d: 'Materials used in senescence and cellular-stress assays.' },
+  { c: '01', tone: '#F2F3EF', toneName: 'Chalk', f: 'Reference standards', d: 'Analytical standards and system-suitability materials for method work.' },
+  { c: '02', tone: '#E98546', toneName: 'Safety orange', f: 'Metabolic research', d: 'Materials used in metabolic and endocrine signalling models.' },
+  { c: '03', tone: '#5E7787', toneName: 'Steel blue', f: 'Musculoskeletal research', d: 'Materials used in muscle, tendon and bone cell and tissue models.' },
+  { c: '04', tone: '#A5C7DB', toneName: 'Sky', f: 'Mitochondrial and bioenergetics', d: 'Materials used in mitochondrial function and cellular energy assays.' },
+  { c: '05', tone: '#F1C2A2', toneName: 'Clay', f: 'Tissue and wound-healing models', d: 'Materials used in cell migration, matrix and wound-closure models.' },
+  { c: '06', tone: '#3F668F', toneName: 'Deep blue', f: 'Neuroscience', d: 'Materials used in neuronal signalling and receptor-binding studies.' },
+  { c: '07', tone: '#171C1F', toneName: 'Ink', f: 'Circadian research', d: 'Materials used in circadian and neuroendocrine rhythm studies.' },
+  { c: '08', tone: '#B9C6CC', toneName: 'Mist', f: 'Dermatology and cosmetic science', d: 'Materials used in keratinocyte, fibroblast and skin-model research.' },
+  { c: '09', tone: '#4A5258', toneName: 'Graphite', f: 'Cellular ageing', d: 'Materials used in senescence and cellular-stress assays.' },
 ].map((s) => ({ ...s, n: 'Series ' + s.c }));
+// tone: each Series' colour (blender/tones.json): the vial's cap, the band on its label, the swatch on its card.
 
 // [name on the list, name on the label, class, [[quantity, unit, price CAD], ...], form if not a lyophilised powder]
 // The first three of each Series are the vials standing in its case.
