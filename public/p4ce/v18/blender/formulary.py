@@ -19,15 +19,33 @@ PAD_R, PAD_H, RING, PAD_Y = 0.58, 0.10, 0.305, 0.665   # the stand: radius, heig
 PAD_SPAN = 2 * PAD_R * 1.06                # the square of the pads' light map that one stand's top fills
 LABEL_ARC = 0.6                            # the label wraps this much of the way round
 SIDE_W, BACK_W = 30.0, 0.85                # how bright the side lines and the back of a case are
-# the vial, life size in metres: (radius, height) profiles turned about the axis
-BODY = [(0.0, 0.0), (0.0105, 0.0), (0.0115, 0.0012), (0.0115, 0.030), (0.0108, 0.0335), (0.0072, 0.037), (0.0066, 0.0395), (0.0066, 0.0425), (0.0085, 0.0432), (0.0085, 0.0462), (0.0, 0.0462)]
-CAKE = [(0.0, 0.0018), (0.0098, 0.0018), (0.0100, 0.0030), (0.0100, 0.0100), (0.0094, 0.0110), (0.0, 0.0104)]
-PLUG = [(0.0, 0.0345), (0.0058, 0.0345), (0.0058, 0.0452), (0.0, 0.0452)]
-CRIMP = [(0.0087, 0.0412), (0.0093, 0.0418), (0.0093, 0.0463), (0.0091, 0.0470), (0.0, 0.0470)]
-CAP = [(0.0, 0.0471), (0.0081, 0.0471), (0.0081, 0.0486), (0.0078, 0.0492), (0.0, 0.0492)]
+# the vial, life size in metres: (radius, height) profiles turned about the axis. A 10R tubing vial: a base with a
+# shallow push-up, a rounded heel, a shoulder that runs into the neck in one S, and a bead with a rounded lip. The
+# stopper's flange lies on the lip, the aluminium seal is rolled under the bead, and a flip-off cap sits on the seal.
+def _s(r0, z0, r1, z1, n=12):
+    """An S from (r0, z0) to (r1, z1), level at both ends (the shoulder)."""
+    return [(round(r1 + (r0 - r1) * (0.5 + 0.5 * math.cos(math.pi * k / n)), 5), round(z0 + (z1 - z0) * k / n, 5)) for k in range(n + 1)]
+
+
+def _arc(cr, cz, r, a0, a1, n=5):
+    """Part of a circle about (cr, cz), angles in degrees from +r towards +z (fillets and rolled edges)."""
+    return [(round(cr + r * math.cos(math.radians(a0 + (a1 - a0) * k / n)), 5), round(cz + r * math.sin(math.radians(a0 + (a1 - a0) * k / n)), 5)) for k in range(n + 1)]
+
+
+BODY = ([(0.0, 0.0007), (0.0050, 0.0005), (0.0082, 0.0001), (0.0097, 0.0)] + _arc(0.0097, 0.0018, 0.0018, -90, 0, 6)[1:]
+        + _s(0.0115, 0.0296, 0.0066, 0.0386, 14) + [(0.0066, 0.0420)] + _arc(0.0072, 0.0420, 0.0006, 180, 90, 3)[1:]
+        + [(0.0079, 0.0427)] + _arc(0.0079, 0.0433, 0.0006, -90, 0, 3)[1:] + [(0.0085, 0.0454)] + _arc(0.0077, 0.0454, 0.0008, 0, 90, 4)[1:] + [(0.0, 0.0462)])
+# the inside of the glass, from the mouth down (Cycles only: the wall is 1.1 mm, the heel and the base are thicker)
+INNER = ([(0.0060, 0.0462)] + _arc(0.0060, 0.0457, 0.0005, 90, 180, 3)[1:] + [(0.0055, 0.0392)] + _s(0.0055, 0.0386, 0.0104, 0.0296, 14)
+         + [(0.0104, 0.0044)] + _arc(0.0080, 0.0044, 0.0024, 0, -90, 6)[1:] + [(0.0040, 0.00185), (0.0, 0.00185)])
+CAKE = [(0.0, 0.0019), (0.0095, 0.0019)] + _arc(0.0095, 0.0023, 0.0004, -90, 0, 3)[1:] + [(0.0099, 0.0100), (0.0098, 0.0105), (0.0094, 0.0108), (0.0086, 0.0107), (0.0068, 0.0103), (0.0036, 0.0100), (0.0, 0.0099)]
+PLUG = [(0.0, 0.0372), (0.0048, 0.0372), (0.0054, 0.0378), (0.0054, 0.0462), (0.0084, 0.0462), (0.0084, 0.0479), (0.0081, 0.0482), (0.0, 0.0482)]
+CRIMP = ([(0.0080, 0.0426)] + _arc(0.0087, 0.0430, 0.0005, -110, 0, 4) + [(0.0092, 0.0481)] + _arc(0.0086, 0.0481, 0.0006, 0, 90, 4)[1:] + [(0.0046, 0.0487), (0.0044, 0.0484), (0.0, 0.0484)])
+CAP = ([(0.0, 0.0488), (0.0091, 0.0488)] + _arc(0.0091, 0.0493, 0.0005, -90, 0, 3)[1:] + [(0.0096, 0.0503)] + _arc(0.0088, 0.0503, 0.0008, 0, 90, 5)[1:]
+       + [(0.0080, 0.0511), (0.0076, 0.05095), (0.0040, 0.0509), (0.0, 0.0509)])
 LABEL = (0.01158, 0.0122, 0.0274)          # radius, bottom, top
 CAPS = [CHALK, STEEL_BLUE, INK, STEEL_BLUE, MIST, INK, STEEL_BLUE, CHALK, MIST]   # one cap colour per series
-VH = CAP[-1][1] * S
+VH = max(z for _, z in CAP) * S
 
 
 def niche(i):
@@ -61,6 +79,74 @@ def glass(name):
     return m
 
 
+def _objpos(n, l, scale=(1, 1, 1)):
+    """Object coordinates, in life-size millimetres (the vials are built S times life size)."""
+    tc = n.new("ShaderNodeTexCoord"); mp = n.new("ShaderNodeMapping")
+    mp.inputs["Scale"].default_value = tuple(1000.0 / S * k for k in scale)
+    l.new(tc.outputs["Object"], mp.inputs["Vector"])
+    return mp.outputs[0]
+
+
+def aluminium(name="alu", rgb=(0.80, 0.82, 0.84)):
+    """The seal: spun aluminium. Fine grooves run round it, so its highlights stand as upright streaks."""
+    m = plain(name, rgb, 0.30, 1.0); n, l = nodes(m); b = n["Principled BSDF"]
+    b.inputs["Anisotropic"].default_value = 0.72
+    tg = n.new("ShaderNodeTangent"); tg.direction_type = "RADIAL"; tg.axis = "Z"; l.new(tg.outputs[0], b.inputs["Tangent"])
+    v = _objpos(n, l, (0.02, 0.02, 9.0))                       # stretched round the axis: rings
+    nz = n.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 6.0; nz.inputs["Detail"].default_value = 3
+    l.new(v, nz.inputs["Vector"])
+    rr = n.new("ShaderNodeMapRange"); rr.inputs["To Min"].default_value = 0.24; rr.inputs["To Max"].default_value = 0.40
+    l.new(nz.outputs["Fac"], rr.inputs["Value"]); l.new(rr.outputs[0], b.inputs["Roughness"])
+    bp = n.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.12; bp.inputs["Distance"].default_value = 0.00002 * S
+    l.new(nz.outputs["Fac"], bp.inputs["Height"]); l.new(bp.outputs[0], b.inputs["Normal"])
+    return m
+
+
+def rubber(name="plug", rgb=(0.085, 0.09, 0.095)):
+    """Grey butyl: matt, very slightly mottled, with the dull sheen of a moulded surface."""
+    m = plain(name, rgb, 0.62, 0.0, spec=0.35); n, l = nodes(m); b = n["Principled BSDF"]
+    b.inputs["Sheen Weight"].default_value = 0.15
+    nz = n.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 3.0; nz.inputs["Detail"].default_value = 5
+    l.new(_objpos(n, l), nz.inputs["Vector"])
+    bp = n.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.2; bp.inputs["Distance"].default_value = 0.00004 * S
+    l.new(nz.outputs["Fac"], bp.inputs["Height"]); l.new(bp.outputs[0], b.inputs["Normal"])
+    return m
+
+
+def cake(name="cake", glow=0.0):
+    """Freeze-dried cake: a chalk-white plug of sponge. Open pores (cells), a finer tooth over them, and light that
+    gets a little way in, so it stays white and soft-edged in the shade of the label."""
+    m = plain(name, (0.94, 0.945, 0.94), 0.96, 0.0, spec=0.2); n, l = nodes(m); b = n["Principled BSDF"]
+    b.inputs["Subsurface Weight"].default_value = 0.55; b.inputs["Subsurface Scale"].default_value = 0.0012 * S
+    b.inputs["Subsurface Radius"].default_value = (1.0, 0.95, 0.9)
+    if glow:
+        b.inputs["Emission Color"].default_value = (0.95, 0.96, 0.97, 1); b.inputs["Emission Strength"].default_value = glow
+    v = _objpos(n, l)
+    vo = n.new("ShaderNodeTexVoronoi"); vo.feature = "F1"; vo.inputs["Scale"].default_value = 2.6; vo.inputs["Randomness"].default_value = 1.0
+    l.new(v, vo.inputs["Vector"])
+    pore = n.new("ShaderNodeMapRange"); pore.inputs["From Min"].default_value = 0.0; pore.inputs["From Max"].default_value = 0.42
+    l.new(vo.outputs["Distance"], pore.inputs["Value"])                    # 0 in a pore's middle, 1 on the walls between
+    nz = n.new("ShaderNodeTexNoise"); nz.inputs["Scale"].default_value = 9.0; nz.inputs["Detail"].default_value = 6; nz.inputs["Roughness"].default_value = 0.7
+    l.new(v, nz.inputs["Vector"])
+    lo = n.new("ShaderNodeTexNoise"); lo.inputs["Scale"].default_value = 0.5; lo.inputs["Detail"].default_value = 3
+    l.new(v, lo.inputs["Vector"])
+    h = n.new("ShaderNodeMath"); h.operation = "MULTIPLY_ADD"; h.inputs[1].default_value = 0.6
+    l.new(pore.outputs[0], h.inputs[0]); l.new(nz.outputs["Fac"], h.inputs[2])
+    h2 = n.new("ShaderNodeMath"); h2.operation = "MULTIPLY_ADD"; h2.inputs[1].default_value = 1.6
+    l.new(lo.outputs["Fac"], h2.inputs[0]); l.new(h.outputs[0], h2.inputs[2])
+    bp = n.new("ShaderNodeBump"); bp.inputs["Strength"].default_value = 0.8; bp.inputs["Distance"].default_value = 0.0006 * S
+    l.new(h2.outputs[0], bp.inputs["Height"]); l.new(bp.outputs[0], b.inputs["Normal"])
+    tone = n.new("ShaderNodeMapRange"); tone.inputs["To Min"].default_value = 0.8; tone.inputs["To Max"].default_value = 1.0
+    l.new(pore.outputs[0], tone.inputs["Value"])
+    mul = n.new("ShaderNodeMix"); mul.data_type = "RGBA"; mul.blend_type = "MULTIPLY"; mul.inputs["Factor"].default_value = 1.0
+    mul.inputs[6].default_value = (0.94, 0.945, 0.94, 1); l.new(tone.outputs[0], mul.inputs[7]); l.new(mul.outputs[2], b.inputs["Base Color"])
+    return m
+
+
+def vial_mats(glow=0.0):
+    return dict(glass=glass("vial"), alu=aluminium(), cake=cake(glow=glow), plug=rubber())
+
+
 def paper(name, image=None):
     m = plain(name, (0.86, 0.87, 0.85), 0.55)
     if image:
@@ -92,12 +178,12 @@ def vial(name, loc, face, mats, cap, label):
     """One sealed vial standing at loc, its label facing the angle `face` (0 = towards -y). Returns its parts."""
     sc = lambda prof: [(r * S, z * S) for r, z in prof]
     parts = []
-    g = M.lathe(name + "_glass", sc(BODY), mats["glass"], 72, loc); sol = g.modifiers.new("s", "SOLIDIFY"); sol.thickness = 0.0011 * S; sol.offset = -1
+    g = M.lathe(name + "_glass", sc(BODY[:-1] + INNER), mats["glass"], 96, loc)      # one closed wall: outside up, inside down
     parts.append(g)
-    parts.append(M.lathe(name + "_cake", sc(CAKE), mats["cake"], 48, loc))
-    parts.append(M.lathe(name + "_plug", sc(PLUG), mats["plug"], 32, loc))
-    parts.append(M.lathe(name + "_crimp", sc(CRIMP), mats["alu"], 64, loc))
-    parts.append(M.lathe(name + "_cap", sc(CAP), cap, 64, loc))
+    parts.append(M.lathe(name + "_cake", sc(CAKE), mats["cake"], 72, loc))
+    parts.append(M.lathe(name + "_plug", sc(PLUG), mats["plug"], 48, loc))
+    parts.append(M.lathe(name + "_crimp", sc(CRIMP), mats["alu"], 96, loc))
+    parts.append(M.lathe(name + "_cap", sc(CAP), cap, 96, loc))
     lb = label_mesh(name + "_label", label); lb.location = loc; lb.rotation_euler = (0, 0, face); parts.append(lb)
     return parts
 
@@ -115,18 +201,20 @@ def build(K, labels=None, turn=None, wall_half=None):
     FLOOR = C.mineral("floor", tuple(0.42 * (STEEL_BLUE[k] + MIST[k]) for k in range(3)), 0.06, (1, 1, 1), (0.05, 0.16), 0.012)
     PAD = C.mineral("pad", CHALK, 0.03, (1, 1, 1), (0.35, 0.5), 0.012)
     RIM = plain("rim", (INK[0] * 1.6, INK[1] * 1.6, INK[2] * 1.6), 0.45)        # dark satin, not metal: its light can be baked
-    mats = dict(glass=glass("vial"), alu=plain("alu", (0.78, 0.80, 0.82), 0.28, 1.0), cake=plain("cake", (0.93, 0.94, 0.93), 0.9),
-                plug=plain("plug", (0.33, 0.35, 0.37), 0.75))
+    mats = vial_mats()
     caps = [plain("cap%d" % i, CAPS[i], 0.42) for i in range(9)]
     half = wall_half or (HX + 0.6)
-    K.into("wall", "split", K.r2(1024), K.r2(256))
+    FRAME = M.worn_steel("frame", (INK[0] * 2.4, INK[1] * 2.4, INK[2] * 2.6), 0.5)
+    K.into("wall", "split", K.r2(1024), K.r2(256)); K.flag("wall", grain=[1.6, 0.11])
     wall = K.box("wall", (0, YW + 1.0, 6.0), (2 * half, 2.0, 12.0), WALL)
+    wall["shave"] = "+y,-z,+z,+x,-x"
     anch, vials = {}, []
     T = 0.03                                                   # lining thickness
     for i in range(9):
         x, z = niche(i)
         K.cut(wall, C.box("cut", (x, YW + DEPTH / 2 - 0.05, z), (NW, DEPTH + 0.1, NH), None))
-        K.into("lining", "split", K.r2(2048), K.r2(128))
+        lg = "lining%d" % (i // 3)                             # one light map to a row of cases: a case is read from close by
+        K.into(lg, "split", K.r2(2048), K.r2(128)); K.flag(lg, grain=[0.7, 0.05])
         K.box("line_b", (x, YW + DEPTH - T / 2, z), (NW, T, NH), LINE)
         for s in (-1, 1):
             K.box("line_s", (x + s * (NW / 2 - T / 2), YW + DEPTH / 2, z), (T, DEPTH, NH), LINE)
@@ -138,8 +226,14 @@ def build(K, labels=None, turn=None, wall_half=None):
         K.glow(C.box("back%d" % (i + 1), (x, YW + DEPTH - T - 0.012, z + 0.1), (NW - 2 * T - 0.3, 0.02, NH - 2 * T - 0.5), emit("back%d" % i, DAY, BACK_W)), DAY, BACK_W)
         # the stand: a dark metal drum with a stone top
         px, py, pz = stand(i)
-        K.into("fit", "split", K.r2(256), K.r2(64))
-        K.add(C.cyl("drum", (px, py, pz - PAD_H), (px, py, pz - 0.004), PAD_R, RIM, 72))
+        K.into("fit", "split", K.r2(1024), K.r2(64))
+        drum = K.add(C.cyl("drum", (px, py, pz - PAD_H), (px, py, pz - 0.004), PAD_R, RIM, 96))
+        bv = drum.modifiers.new("b", "BEVEL"); bv.width = 0.008; bv.segments = 3; bv.limit_method = "ANGLE"; bv.angle_limit = math.radians(40)
+        # a slim dark frame round the mouth of the case, standing a little proud of the stone
+        fw, fp = 0.035, 0.014
+        for s_ in (-1, 1):
+            K.box("frame_s", (x + s_ * (NW / 2 + fw / 2), YW - fp / 2 + 0.002, z), (fw, fp + 0.004, NH + 2 * fw), FRAME, 0.004)
+            K.box("frame_t", (x, YW - fp / 2 + 0.002, z + s_ * (NH / 2 + fw / 2)), (NW, fp + 0.004, fw), FRAME, 0.004)
         K.into("pads", "split", K.r2(768), K.r2(64)); K.flag("pads", pads=True)
         K.add(pad_top("pad%d" % (i + 1), i, PAD))
         for k in range(3):
@@ -148,9 +242,9 @@ def build(K, labels=None, turn=None, wall_half=None):
             lab = paper("label_" + rid, os.path.join(labels, rid + ".png") if labels else None)
             vials += vial("v%d_%d" % (i + 1, k + 1), loc, face, mats, caps[i], lab)
         anch["n%d" % (i + 1)] = dict(rect=[[x - NW / 2, YW, z + NH / 2], [x + NW / 2, YW, z - NH / 2]], vial=[px, py, pz], p=[x, YW, z])
-    K.into("floor", "split", K.r2(1024), K.r2(256)); K.flag("floor", reflect=0.6)
+    K.into("floor", "split", K.r2(1024), K.r2(256)); K.flag("floor", reflect=0.6, grain=[1.8, 0.07])
     K.quad("floor", [(-half, -HD - 2, 0), (half, -HD - 2, 0), (half, YW, 0), (-half, YW, 0)], FLOOR)
-    K.into("shell", "split", K.r2(512), K.r2(128))
+    K.into("shell", "split", K.r2(512), K.r2(128)); K.flag("shell", grain=[1.6, 0.10])
     K.box("ceil", (0, -HD / 2, 12.1), (2 * half, HD, 0.2), WALL)
     for s in (-1, 1):
         K.box("return", (s * (half - 0.3), -HD / 2, 6), (0.6, HD, 12), WALL)

@@ -44,16 +44,9 @@ def cap_mat(c):
     elif finish == "pearl":
         m = plain("cap" + c, rgb, 0.4, 0.0, coat=0.3)
     else:
-        m = plain("cap" + c, rgb, 0.5, 0.0, spec=0.35)                            # moulded plastic, soft sheen
-    return m
-
-
-def cake_mat():
-    """Freeze-dried cake: chalk white, porous, a little translucent at its edges."""
-    m = plain("cake", (0.97, 0.97, 0.96), 0.95); b = m.node_tree.nodes["Principled BSDF"]
-    # light scatters through a porous cake and it reads white even in the shade of the label: a faint glow stands in
-    b.inputs["Emission Color"].default_value = (0.95, 0.96, 0.97, 1); b.inputs["Emission Strength"].default_value = 0.5
-    C.noise_bump(m, scale=220, strength=0.35, dist=0.004, detail=8)
+        m = plain("cap" + c, rgb, 0.46, 0.0, spec=0.4)                            # moulded polypropylene, soft sheen
+    if finish != "metal":
+        C.noise_bump(m, scale=420, strength=0.06, dist=0.003, detail=3)          # the spark-eroded tooth of the mould
     return m
 
 
@@ -106,13 +99,13 @@ def studio(tone_hex, wash=0.13):
     C.area("stripL", "", (-2.4, 1.6, 1.4), (0, 0, 0.6), 0.22, 160, WHITE, sy=4.2)
     C.area("stripR", "", (2.4, 1.2, 1.4), (0, 0, 0.6), 0.22, 240, kick, sy=4.2)
     C.area("top", "", (0.3, 0.4, 4.2), (0, 0, 0.8), 1.6, 55, WHITE, spread=60)
+    C.area("edge", "", (-3.6, -2.6, 1.1), (0, 0, 0.6), 0.34, 60, WHITE, sy=4.6)          # a tall soft box at the front left: the long highlight down the glass
     C.area("fill", "", (2.8, -5.0, 0.45), (0, 0, 0.35), 3.0, 240, WHITE)
     return bg
 
 
 def mats_common():
-    return dict(glass=FM.glass("vial"), alu=plain("alu", (0.8, 0.82, 0.84), 0.26, 1.0), cake=cake_mat(),
-                plug=plain("plug", (0.30, 0.32, 0.34), 0.7))
+    return FM.vial_mats(glow=0.3)       # a porous cake passes light on; the faint glow stands in for what gets through the label
 
 
 def setup(w, h, samples):
@@ -149,6 +142,7 @@ def one(r, a):
     z = plinth()
     vial_at(r["id"], r["c"], (0, 0, z), a.labels, mats_common())
     cam = C.camera((0.0, -7.0, 1.0), (0, 0, 0.56), lens=235)
+    cam.data.dof.use_dof = True; cam.data.dof.focus_distance = 7.0 - 0.2; cam.data.dof.aperture_fstop = 22      # the far rim of the disc falls a little soft
     sc.camera = cam
     shoot(sc, cam, os.path.join(a.out, r["id"] + ".webp"))
 
