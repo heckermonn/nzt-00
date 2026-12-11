@@ -1,0 +1,6 @@
+# Cloudflare Pages redirects (copied to the site root by the build).
+# The live site is v18; the bare address goes there.
+/            /p4ce/v18/   302
+# Old GitHub Pages addresses carried the repo name: /nzt-00/p4ce/v18/ -> /p4ce/v18/
+/nzt-00      /p4ce/v18/   301
+/nzt-00/*    /:splat      301
