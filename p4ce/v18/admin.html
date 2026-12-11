@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>PR6 · Staff</title>
+<style>
+@font-face { font-family: 'PR6 Sans'; src: url(fonts/FreeSans.woff2) format('woff2'); font-weight: 400; font-display: swap; }
+@font-face { font-family: 'PR6 Sans'; src: url(fonts/FreeSansBold.woff2) format('woff2'); font-weight: 700; font-display: swap; }
+@font-face { font-family: 'PR6 Mono'; src: url(fonts/DejaVuSansMono.woff2) format('woff2'); font-display: swap; }
+:root { --chalk: #F2F3EF; --ink: #171C1F; --mist: #CAD5DA; --steel: #718B9A; --orange: #E98546; --deep: #3F668F; --dim: #54646D; --line: rgba(23, 28, 31, .14);
+  --sans: 'PR6 Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; --mono: 'PR6 Mono', Menlo, Consolas, monospace; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+body { font: 400 15px/1.5 var(--sans); background: var(--chalk); color: var(--ink); -webkit-font-smoothing: antialiased; }
+a { color: inherit; text-underline-offset: 3px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+:focus-visible { outline: 2px solid var(--deep); outline-offset: 2px; }
+[hidden] { display: none !important; }
+header.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 28px; padding: 0 28px; height: 56px; background: var(--chalk); border-bottom: 1px solid var(--line); }
+.mark { font-weight: 700; letter-spacing: .02em; font-size: 18px; }
+.mark span { font-family: var(--mono); font-weight: 400; font-size: 11px; letter-spacing: .14em; text-transform: uppercase; color: var(--dim); margin-left: 10px; }
+nav.tabs { display: flex; gap: 4px; flex: 1; overflow-x: auto; }
+nav.tabs button { padding: 8px 12px; border: 0; background: none; cursor: pointer; color: var(--dim); white-space: nowrap; }
+nav.tabs button[aria-current] { color: var(--ink); box-shadow: inset 0 -2px 0 var(--ink); }
+nav.tabs .n { font-family: var(--mono); font-size: 11px; margin-left: 6px; color: var(--orange); }
+.who { font-size: 13px; color: var(--dim); white-space: nowrap; }
+main { max-width: 1180px; margin: 0 auto; padding: 36px 28px 96px; }
+h1 { font-size: 30px; font-weight: 400; letter-spacing: -.01em; margin-bottom: 6px; }
+h2 { font-size: 13px; font-family: var(--mono); font-weight: 400; letter-spacing: .12em; text-transform: uppercase; color: var(--dim); margin: 36px 0 12px; }
+p.lead { color: var(--dim); max-width: 70ch; }
+.bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 22px 0 14px; }
+.btn { display: inline-flex; align-items: center; gap: 8px; padding: 9px 16px; background: var(--ink); color: var(--chalk); border: 1px solid var(--ink); border-radius: 2px; cursor: pointer; text-decoration: none; }
+.btn.ghost { background: none; color: var(--ink); }
+.btn.warn { background: none; color: #8A3B12; border-color: #C9845C; }
+.btn:disabled { opacity: .45; cursor: default; }
+.link { background: none; border: 0; text-decoration: underline; cursor: pointer; padding: 0; color: var(--deep); }
+input[type=text], input[type=email], input[type=password], input[type=number], select, textarea { padding: 9px 11px; border: 1px solid var(--line); background: #fff; border-radius: 2px; min-width: 0; }
+textarea { width: 100%; min-height: 80px; }
+label.f { display: grid; gap: 4px; font-size: 13px; color: var(--dim); }
+table { width: 100%; border-collapse: collapse; font-size: 14px; }
+th { text-align: left; font-weight: 400; font-family: var(--mono); font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--dim); padding: 8px 10px; border-bottom: 1px solid var(--ink); }
+td { padding: 11px 10px; border-bottom: 1px solid var(--line); vertical-align: top; }
+tr.click { cursor: pointer; }
+tr.click:hover td { background: rgba(63, 102, 143, .06); }
+.mono { font-family: var(--mono); font-size: 13px; }
+.dim { color: var(--dim); }
+.tag { display: inline-block; font-family: var(--mono); font-size: 11px; letter-spacing: .06em; text-transform: uppercase; padding: 2px 7px; border: 1px solid var(--line); border-radius: 2px; white-space: nowrap; }
+.tag.go { border-color: var(--deep); color: var(--deep); }
+.tag.wait { border-color: var(--orange); color: #9A4A17; }
+.tag.no { color: var(--dim); }
+dl.kv { display: grid; grid-template-columns: 200px 1fr; gap: 10px 22px; }
+dl.kv dt { color: var(--dim); font-size: 13px; }
+.panel { background: #fff; border: 1px solid var(--line); padding: 26px 28px; margin-top: 18px; }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; }
+.msg { margin-top: 12px; font-size: 14px; }
+.msg.err { color: #9A2B12; }
+.signin { max-width: 380px; margin: 12vh auto 0; display: grid; gap: 14px; }
+.codes { font-family: var(--mono); font-size: 20px; letter-spacing: .08em; line-height: 1.8; }
+.empty { color: var(--dim); padding: 22px 0; }
+@media (max-width: 760px) { header.top { gap: 12px; padding: 0 14px; } .mark span, .who { display: none; } main { padding: 24px 14px 80px; } .cols { grid-template-columns: 1fr; } dl.kv { grid-template-columns: 1fr; gap: 2px 0; } dl.kv dd { margin-bottom: 10px; } td, th { padding: 9px 6px; } .hide-s { display: none; } }
+</style>
+</head>
+<body>
+<header class="top"><p class="mark">PR6<span>Staff</span></p><nav class="tabs" id="tabs" aria-label="Sections" hidden></nav><p class="who" id="who"></p></header>
+<main id="main"><p class="empty">Loading.</p></main>
+<script type="module" src="js/admin.js"></script>
+</body>
+</html>

@@ -1,0 +1,12 @@
+# Cloudflare Pages headers (copied to the site root by the build).
+# Invitation-only site: keep every page out of search engines.
+/*
+  X-Robots-Tag: noindex, nofollow
+  X-Content-Type-Options: nosniff
+  Referrer-Policy: strict-origin-when-cross-origin
+  X-Frame-Options: SAMEORIGIN
+  Permissions-Policy: camera=(), microphone=(), geolocation=()
+
+# Renders, models and audio rarely change: let browsers keep them for a day.
+/p4ce/*/assets/*
+  Cache-Control: public, max-age=86400
