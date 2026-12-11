@@ -191,7 +191,7 @@ export function createVials(o) {
   // ---- every record, in its bay
   const list = [];                 // { i, k, n, base: Vector3, lift, spin, goal }
   const cols = 8, rows = Math.ceil(ALL.length / cols);
-  SERIES.forEach((s, i) => s.items.forEach((r, k) => list.push({ i, k, n: s.items.length, j: ALL.indexOf(r), base: b2t(slotOf(d, i, k, s.items.length)), lift: 0, spin: 0, sel: false })));
+  SERIES.forEach((s, i) => s.items.forEach((r, k) => list.push({ i, k, n: s.items.length, j: ALL.indexOf(r), base: b2t(slotOf(d, i, k, s.items.length)), lift: 0, spin: 0, sel: false, sw: 0, swv: 0, hop: 0, hv: 0 })));
   const N = list.length;
   const cell = new Float32Array(N * 4), cap = new Float32Array(N * 3), foot = new Float32Array(N);
   list.forEach((v, q) => {
@@ -206,9 +206,9 @@ export function createVials(o) {
   const solids = new THREE.InstancedMesh(solidG, sm, N), glasses = new THREE.InstancedMesh(glass, gm, N);
   solids.frustumCulled = false; glasses.frustumCulled = false; glasses.renderOrder = 3;
   const root = new THREE.Group(); root.visible = false; Z.group.add(root); root.add(solids, glasses);
-  const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
+  const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QT = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), ZA = new THREE.Vector3(0, 0, 1), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
   const write = () => {
-    list.forEach((v, q) => { Q.setFromAxisAngle(Y, v.spin); P.copy(v.base); P.y += v.lift; M4.compose(P, Q, ONE); solids.setMatrixAt(q, M4); glasses.setMatrixAt(q, M4); });
+    list.forEach((v, q) => { Q.setFromAxisAngle(Y, v.spin); if (v.sw) Q.premultiply(QT.setFromAxisAngle(ZA, v.sw)); P.copy(v.base); P.y += v.lift + Math.max(0, v.hop); M4.compose(P, Q, ONE); solids.setMatrixAt(q, M4); glasses.setMatrixAt(q, M4); });
     solids.instanceMatrix.needsUpdate = true; glasses.instanceMatrix.needsUpdate = true;
   };
   write();
@@ -241,6 +241,11 @@ export function createVials(o) {
     },
     by() {}, drop(n) { return Math.max(0, chosen[n - 1]); },
     at(n) { return Math.max(0, chosen[n - 1]); },
+    /** The rack of bay n has just been brought to a stop: its vials rock on their feet (sideways, a > 0 to the right) or hop (up). */
+    jolt(n, a, up) {
+      list.forEach((v, q) => { if (v.i !== n - 1) return; const r = 0.75 + 0.5 * Math.sin(q * 12.9898);
+        if (up) v.hv += up * r * 0.9; else v.swv += a * r * 1.3; });
+    },
     /** Where vial k of bay n stands (Blender coordinates, the room's frame). */
     pos(n, k) { const v = find(n, k); return v ? slotOf(d, v.i, v.k, v.n) : null; },
     update(dt, motion, niche, all) {
@@ -248,6 +253,8 @@ export function createVials(o) {
       for (const v of list) {
         const gl = v.sel ? 0.05 : 0;
         if (!motion) { if (v.lift !== gl || (!v.sel && v.spin)) { v.lift = gl; if (!v.sel) v.spin = 0; dirty = true; } continue; }
+        if (v.sw || v.swv) { v.swv += (-120 * v.sw - 4.2 * v.swv) * h; v.sw += v.swv * h; if (Math.abs(v.sw) < 1e-4 && Math.abs(v.swv) < 1e-3) { v.sw = 0; v.swv = 0; } dirty = true; }
+        if (v.hop || v.hv) { v.hv -= 9.8 * h; v.hop += v.hv * h; if (v.hop <= 0) { v.hop = 0; v.hv = Math.abs(v.hv) > 0.25 ? -v.hv * 0.35 : 0; } dirty = true; }
         if (Math.abs(v.lift - gl) > 1e-4) { v.lift += (gl - v.lift) * (1 - Math.pow(0.001, h)); dirty = true; }
         if (v.sel) { const tgt = 0.21; if (Math.abs(tgt - v.spin) > 1e-3) { v.spin += (tgt - v.spin) * (1 - Math.pow(0.02, h)); dirty = true; } }
         else if (v.spin) { const tgt = Math.round(v.spin / (Math.PI * 2)) * Math.PI * 2; v.spin += (tgt - v.spin) * (1 - Math.pow(0.02, h)); if (Math.abs(tgt - v.spin) < 1e-3) v.spin = 0; dirty = true; }

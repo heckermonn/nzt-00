@@ -416,9 +416,10 @@ function slider(app, o) {
     const A = st.A; if (!A) return;
     const g = A.j ? Math.max(-0.15, Math.min(1.05, f)) : 0.14 * Math.tanh(Math.max(0, f) / 0.35);
     W3.cam.p.copy(st.H.p).addScaledVector(A.dp, g); W3.cam.t.copy(st.H.t).addScaledVector(A.dt, g); st.g = g;
+    if (o.near) o.near(g > 0.5 && A.j ? A.j : 0);
   };
   el.addEventListener('pointerdown', (e) => {
-    if (e.button) return; W3.halt();
+    if (e.button) return; W3.halt(); spring++;
     st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, t: e.timeStamp, v: 0, on: false, ax: null, A: null, H: o.pose(0), g: 0, touch: e.pointerType === 'touch' };
     try { el.setPointerCapture(e.pointerId); } catch (er) { /* gone */ }
   });
@@ -438,12 +439,34 @@ function slider(app, o) {
     st.v = st.v * 0.6 + ((st.x - pos) / dtm) * 0.4; st.x = pos; st.t = e.timeStamp;
     set(Math.abs(d) / st.A.px); e.preventDefault();
   });
+  // Let go: the picture carries on with the hand's speed and is caught by a spring at the next bay (or at home),
+  // overshooting a little and settling, like a heavy rack rolling into its stop. The stop clicks and the vials rock.
+  let spring = 0;
+  const raw = (g) => { const A = st && st.A || last; W3.cam.p.copy(home.p).addScaledVector(A.dp, g); W3.cam.t.copy(home.t).addScaledVector(A.dt, g); };
+  let last = null, home = null;
+  const settle = (s, to, v0) => {
+    last = s.A; home = s.H; const id = ++spring; let x = s.g, v = v0, hit = false, t0 = performance.now(), tp = t0;
+    const K = to ? 150 : 220, C = 2 * Math.sqrt(K) * (to ? 0.52 : 0.8);
+    const step = (now) => {
+      if (id !== spring) return;
+      const h = Math.min(0.033, (now - tp) / 1000); tp = now;
+      for (let i = 0; i < 4; i++) { v += (-K * (x - to) - C * v) * h / 4; x += v * h / 4; }
+      if (!hit && (to ? x >= to : x <= to)) { hit = true; if (to) { app.sfx('tap'); if (navigator.vibrate && s.touch) try { navigator.vibrate(8); } catch (er) { /* no */ } if (o.land) o.land(s.A.j, s.ax, s.A.sgn); } }
+      raw(x);
+      if (Math.abs(x - to) < 0.002 && Math.abs(v) < 0.03 || now - t0 > 1400) { raw(to); if (to) o.go(s.A.j); return; }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
   const end = (e) => {
     if (!st || e.pointerId !== st.id) return; const s = st; st = null; el.classList.remove('on');
     if (!s.on) return;
     const flick = e.timeStamp - s.t < 120 && Math.abs(s.v) > 0.45 && s.A && Math.sign(s.v) === s.A.sgn;
-    if (s.A && s.A.j && (s.g > 0.3 || flick)) { app.sfx('tap'); o.go(s.A.j); return; }
-    W3.fly(s.H, { dur: W3.motion ? 0.45 : 0 });
+    const go = s.A && s.A.j && (s.g > 0.3 || flick);
+    if (!W3.motion || !s.A) { if (go) { app.sfx('tap'); o.go(s.A.j); } else W3.fly(s.H, { dur: 0 }); return; }
+    const vg = Math.max(-6, Math.min(6, (e.timeStamp - s.t < 120 ? s.v : 0) * s.A.sgn * 1000 / s.A.px));
+    if (!s.A.j) { settle(s, 0, vg); return; }
+    settle(s, go ? 1 : 0, vg);
   };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
   return () => {
@@ -455,6 +478,8 @@ const baySlider = (app, c, go) => slider(app, {
   pose: (j) => app.shots.pose('niche', j || c, 'pane'),
   next: (ax, sgn) => { const j = c + sgn * (ax === 'x' ? 1 : 3); return j >= 1 && j <= 9 ? j : 0; },
   at: (j) => { const b = app.box('n' + (j || c)); return b ? [b.x + b.w / 2, b.y + b.h / 2] : null; },
+  near: (j) => app.world.setNiche(j || c),
+  land: (j, ax, sgn) => app.world.jolt(j, ax === 'x' ? sgn * 0.9 : 0, ax === 'y' ? 0.55 : 0),
   go,
 });
 // a record: slide along the rack to the next vial (sideways), or to the tier behind or in front (up and down)

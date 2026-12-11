@@ -506,6 +506,8 @@ export function createWorld(canvas, base = 'assets/world/') {
     at: (n) => (vials ? vials.at(n) : (W._turns && W._turns[n]) || 0),
   };
   /** Where vial k of bay n stands in the cabinet (Blender coordinates, the Formulary's frame), or null. */
+  /** Bring bay n's rack to a stop with a jolt: its vials rock (a) or hop (up). */
+  W.jolt = (n, a, up) => { if (vials && vials.jolt && W.motion) vials.jolt(n, a, up); };
   W.vialAt = (n, k) => (vials && vials.pos ? vials.pos(n, k) : null);
   /** Brighten one niche (1 to 9), or none. */
   W.setNiche = (n) => { W._niche = n || 0; };
