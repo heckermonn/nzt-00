@@ -490,14 +490,50 @@ const cut = (o) => Object.assign(cam, o);
 const move = (sec, to, e = io) => { const from = {}; for (const k in to) from[k] = cam[k]; return tween(sec, (k) => { for (const n in to) cam[n] = lerp(from[n], to[n], k); }, e); };
 const go = (sec, key, to, e = io) => { const from = st[key]; return tween(sec, (k) => { st[key] = lerp(from, to, k); }, e); };
 
+// B and C play a simulated, path-traced take (Blender: Mantaflow liquid, cloth, Cycles light). Rendered for the
+// ouroboros seal only in this preview; the live site would carry one take per seal. ?live=1 keeps the shader versions.
+const FILMS = { b: 'films/pour', c: 'films/exposure' };
+const filmOn = () => FILMS[st.mode] && q.get('live') !== '1' && !window.PR6T_NOFILM;
+const filmV = $('#film');
+async function seqFilm(alive, fallback) {
+  const v = filmV, src = FILMS[st.mode];
+  const ok = await new Promise((res) => {
+    const t = setTimeout(() => res(false), 6000);
+    v.oncanplaythrough = () => { clearTimeout(t); res(true); }; v.onerror = () => { clearTimeout(t); res(false); };
+    v.src = src + (v.canPlayType('video/webm; codecs="vp9"') ? '.webm' : '.mp4'); v.load();
+  });
+  if (!alive()) return;
+  if (!ok) return fallback(alive);
+  leaveField();
+  await wait(0.35); if (!alive()) return;
+  v.currentTime = 0; v.classList.remove('out'); v.classList.add('on');
+  try { await v.play(); } catch (e) { v.classList.remove('on'); return fallback(alive); }
+  const whoAt = { b: 4.4, c: 5.6 }[st.mode];
+  await new Promise((res) => {
+    const tk = () => {
+      if (!alive() || skipping) return res();
+      if (v.currentTime > whoAt && !$('#who').classList.contains('on') && !v.dataset.who) { v.dataset.who = 1; showWho(alive, 1.6); }
+      if (v.ended || v.currentTime >= v.duration - 0.05) return res();
+      requestAnimationFrame(tk);
+    };
+    tk();
+  });
+  delete v.dataset.who;
+  if (!alive()) return;
+  if (skipping) v.pause();
+  $('#who').classList.remove('on');
+  document.body.classList.remove('dark'); document.body.classList.add('lit', 'filmed');
+  v.classList.add('out'); setTimeout(() => { v.classList.remove('on', 'out'); }, 1200);
+}
+
 async function present(c) {
-  const id = SEALS[c] || ORDER[[...c].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 4];
+  const id = filmOn() ? 'ouroboros' : SEALS[c] || ORDER[[...c].reduce((a, ch) => a + ch.charCodeAt(0), 0) % 4];
   const my = ++run, alive = () => my === run;
   setInsignia(id); st.phase = 'reveal';
   $('#nm').textContent = INSIGNIA[id].name; $('#mn').textContent = INSIGNIA[id].meaning;
   skipB.classList.add('on');
   const seq = { a: seqCut, b: seqPour, c: seqExposure }[st.mode];
-  await seq(alive);
+  if (filmOn()) await seqFilm(alive, seq); else await seq(alive);
   if (!alive()) return;
   every.clear(); skipB.classList.remove('on'); skipping = false;
   document.body.classList.remove('dark'); document.body.classList.add('lit');
@@ -660,6 +696,7 @@ function reset() {
   Object.assign(cam, { yaw: 0, pitch: 0, roll: 0, D: 260, tx: 0, ty: 0, drift: 1 });
   if (st.mode === 'b') Object.assign(cam, { pitch: 0.12 });
   document.body.classList.toggle('dark', st.mode !== 'a'); document.body.classList.remove('lit');
+  filmV.pause(); filmV.classList.remove('on', 'out'); document.body.classList.remove('filmed');
   $('#app').classList.remove('on'); $('#app').innerHTML = ''; $('#who').classList.remove('on'); skipB.classList.remove('on');
   field.classList.remove('gone', 'bad'); code.value = ''; code.style.color = ''; msg.textContent = ''; lastLen = 0;
   field.style.setProperty('--near', st.mode === 'a' ? '.14' : '.5'); field.style.setProperty('--nearx', st.mode === 'a' ? '.3' : '1');
