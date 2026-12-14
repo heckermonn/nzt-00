@@ -495,12 +495,16 @@ const go = (sec, key, to, e = io) => { const from = st[key]; return tween(sec, (
 const FILMS = { b: 'films/pour', c: 'films/exposure' };
 const filmOn = () => FILMS[st.mode] && q.get('live') !== '1' && !window.PR6T_NOFILM;
 const filmV = $('#film');
+function preloadFilm() {
+  const src = FILMS[st.mode]; if (!src || !filmOn() || filmV.src.includes(src)) return;
+  filmV.src = src + (filmV.canPlayType('video/webm; codecs="vp9"') ? '.webm' : '.mp4'); filmV.load();     // fetched while the code is typed
+}
 async function seqFilm(alive, fallback) {
   const v = filmV, src = FILMS[st.mode];
-  const ok = await new Promise((res) => {
-    const t = setTimeout(() => res(false), 6000);
+  const ok = v.readyState >= 4 && v.src.includes(src) ? true : await new Promise((res) => {
+    const t = setTimeout(() => res(false), 8000);
     v.oncanplaythrough = () => { clearTimeout(t); res(true); }; v.onerror = () => { clearTimeout(t); res(false); };
-    v.src = src + (v.canPlayType('video/webm; codecs="vp9"') ? '.webm' : '.mp4'); v.load();
+    if (!v.src.includes(src)) preloadFilm();
   });
   if (!alive()) return;
   if (!ok) return fallback(alive);
@@ -701,6 +705,7 @@ function reset() {
   field.classList.remove('gone', 'bad'); code.value = ''; code.style.color = ''; msg.textContent = ''; lastLen = 0;
   field.style.setProperty('--near', st.mode === 'a' ? '.14' : '.5'); field.style.setProperty('--nearx', st.mode === 'a' ? '.3' : '1');
   setInsignia(st.id || 'ouroboros'); layout(); solveCamera(clock);
+  preloadFilm();
   if (!touch) setTimeout(() => code.focus({ preventScroll: true }), 50);
 }
 document.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => {
