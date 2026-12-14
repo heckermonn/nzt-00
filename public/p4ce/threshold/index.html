@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en-CA">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="robots" content="noindex, nofollow">
+<title>PR6 · Threshold (three directions)</title>
+<meta name="claude:search" content="A prototype of an invitation-only entry screen in three switchable directions. A visitor types an eight-character code into a near-empty space; an insignia appears, is cut, pressed or developed into a door, and the visitor passes through into a short one-question-at-a-time application. Chalk, mist and steel-blue palette with WebGL shaders.">
+<style>
+@font-face { font-family: 'PR6 Sans'; src: url(../v18/fonts/FreeSans.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'PR6 Mono'; src: url(../v18/fonts/DejaVuSansMono.woff2) format('woff2'); font-display: swap; }
+@font-face { font-family: 'PR6 Serif'; src: url(../v18/fonts/FreeSerifItalic.woff2) format('woff2'); font-style: italic; font-display: swap; }
+:root { --chalk: #F2F3EF; --ink: #171C1F; --mist: #CAD5DA; --steel: #718B9A; --orange: #E98546; --deep: #3F668F; --sky: #A5C7DB; --night: #0B0E10;
+  --sans: 'PR6 Sans', 'Helvetica Neue', Helvetica, Arial, sans-serif; --mono: 'PR6 Mono', Menlo, monospace; --serif: 'PR6 Serif', Georgia, serif; }
+* { box-sizing: border-box; margin: 0; padding: 0; }
+html, body { height: 100%; overflow: hidden; }
+body { font: 400 16px/1.5 var(--sans); background: var(--chalk); color: var(--ink); -webkit-font-smoothing: antialiased; --fg: var(--ink); --dim: #5d6c74; }
+body.dark { background: var(--night); --fg: #E9ECE8; --dim: #8c9ba4; }
+body.lit { --fg: var(--ink); --dim: #5d6c74; }
+#gl { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+.ui { position: fixed; inset: 0; color: var(--fg); pointer-events: none; }
+.ui > * { pointer-events: auto; }
+button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; }
+
+/* the switcher: prototype chrome, kept quiet */
+.dirs { position: fixed; top: 14px; right: 14px; display: flex; gap: 2px; font: 11px/1 var(--mono); letter-spacing: .08em; text-transform: uppercase; z-index: 5; }
+.dirs button { padding: 8px 10px; color: var(--dim); border-bottom: 1px solid transparent; }
+.dirs button[aria-pressed=true] { color: var(--fg); border-bottom-color: var(--orange); }
+.dirs .rp { margin-left: 10px; }
+.mark { position: fixed; top: 16px; left: 18px; font: 700 13px/1 var(--sans); letter-spacing: .14em; color: var(--fg); opacity: .5; z-index: 5; }
+
+/* the one cue: a hairline you can write on */
+.field { position: fixed; width: min(320px, 74vw); transform: translate(-50%, -50%); transition: opacity .8s; }
+.field input { width: 100%; background: none; border: 0; outline: 0; color: var(--fg); font: 400 22px/1 var(--mono); letter-spacing: .42em; text-transform: uppercase; text-align: center; padding: 10px 0 12px; caret-color: var(--orange); }
+.field input::placeholder { color: var(--fg); opacity: .16; letter-spacing: .42em; }
+.field .hair { display: block; height: 1px; background: var(--fg); opacity: var(--near, .18); transform-origin: 50% 50%; transform: scaleX(var(--nearx, .3)); transition: opacity .3s, transform .5s cubic-bezier(.22, 1, .36, 1); }
+.field .lbl { position: absolute; left: 0; right: 0; top: -22px; text-align: center; font: 11px/1 var(--mono); letter-spacing: .16em; text-transform: uppercase; color: var(--dim); opacity: calc(var(--near, .18) * 1.6); transition: opacity .3s; }
+.field .msg { position: absolute; left: -20%; right: -20%; top: 54px; text-align: center; font-size: 13.5px; color: var(--dim); min-height: 1.5em; }
+.field.gone { opacity: 0; pointer-events: none; }
+.field.bad .hair { background: var(--orange); opacity: 1; }
+.field.bad input { animation: shake .4s; }
+@keyframes shake { 20%, 60% { transform: translateX(-6px); } 40%, 80% { transform: translateX(6px); } }
+
+.who { position: fixed; transform: translate(-50%, 0); text-align: center; width: min(420px, 86vw); opacity: 0; transition: opacity .9s; }
+.who.on { opacity: 1; }
+.who .nm { font: 11px/1 var(--mono); letter-spacing: .3em; text-transform: uppercase; color: var(--dim); }
+.who .mn { font: italic 400 24px/1.25 var(--serif); margin-top: 12px; }
+
+.foot { position: fixed; left: 18px; bottom: 16px; right: 18px; display: flex; justify-content: space-between; gap: 16px; font-size: 12.5px; color: var(--dim); }
+.foot a { color: inherit; text-decoration: none; border-bottom: 1px solid currentColor; }
+.foot .proto { font: 11px/1.4 var(--mono); opacity: .8; text-align: right; }
+.skip { position: fixed; right: 18px; bottom: 44px; font: 11px/1 var(--mono); letter-spacing: .14em; text-transform: uppercase; color: var(--dim); padding: 8px 0; opacity: 0; transition: opacity .4s; pointer-events: none; }
+.skip.on { opacity: 1; pointer-events: auto; }
+
+/* the application, one question at a time, in the light past the door */
+.app { position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); width: min(560px, calc(100vw - 40px)); opacity: 0; transition: opacity .7s; pointer-events: none; color: var(--ink); }
+.app.on { opacity: 1; pointer-events: auto; }
+.app .seal { width: 40px; height: 40px; margin-bottom: 30px; fill: var(--ink); opacity: .85; }
+.app .step { font: 11px/1 var(--mono); letter-spacing: .2em; color: #5d6c74; margin-bottom: 14px; }
+.app h2 { font: italic 400 clamp(28px, 4vw, 40px)/1.15 var(--serif); margin-bottom: 26px; }
+.app input[type=text], .app input[type=email] { width: 100%; font: 400 22px/1.3 var(--sans); background: none; border: 0; border-bottom: 1px solid rgba(23, 28, 31, .3); padding: 8px 0; outline: 0; color: var(--ink); border-radius: 0; }
+.app input:focus { border-bottom-color: var(--ink); }
+.app .note { font-size: 13.5px; color: #5d6c74; margin-top: 10px; max-width: 52ch; }
+.app .chips { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 18px; }
+.app .chip { border: 1px solid rgba(23, 28, 31, .25); padding: 8px 14px; font-size: 14px; }
+.app .chip[aria-pressed=true] { background: var(--ink); color: var(--chalk); border-color: var(--ink); }
+.app .row { display: flex; gap: 22px; align-items: center; margin-top: 30px; }
+.app .go { font: 700 13px/1 var(--sans); letter-spacing: .14em; text-transform: uppercase; background: var(--ink); color: var(--chalk); padding: 15px 22px; }
+.app .go::after { content: ' \2192'; color: var(--orange); }
+.app .bk { font-size: 13.5px; color: #5d6c74; }
+.app .err { color: var(--ink); border-left: 2px solid var(--orange); padding-left: 10px; margin-top: 10px; font-size: 13.5px; }
+.app .err:empty { display: none; }
+.app label.check { display: flex; gap: 12px; font-size: 15px; align-items: flex-start; }
+.app label.check input { margin-top: 5px; width: 16px; height: 16px; accent-color: var(--ink); flex: none; }
+@media (max-width: 700px) { .foot .proto { display: none; } .dirs button { padding: 8px 7px; } }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
+</style>
+</head>
+<body>
+<canvas id="gl" aria-hidden="true"></canvas>
+<div class="ui">
+  <span class="mark" aria-hidden="true">PR6</span>
+  <div class="dirs" role="group" aria-label="Direction (prototype)">
+    <button type="button" data-d="a" aria-pressed="true">A · Cut</button>
+    <button type="button" data-d="b" aria-pressed="false">B · Pour</button>
+    <button type="button" data-d="c" aria-pressed="false">C · Exposure</button>
+    <button type="button" class="rp" id="replay">Replay</button>
+  </div>
+  <form class="field" id="field" novalidate autocomplete="off">
+    <span class="lbl" aria-hidden="true">Invitation</span>
+    <label class="sr" for="code">Invitation code, eight characters</label>
+    <input id="code" type="text" maxlength="9" placeholder="········" autocapitalize="characters" autocorrect="off" spellcheck="false" inputmode="text" aria-describedby="msg">
+    <i class="hair" aria-hidden="true"></i>
+    <p class="msg" id="msg" role="status"></p>
+  </form>
+  <div class="who" id="who" aria-live="polite"><p class="nm" id="nm"></p><p class="mn" id="mn"></p></div>
+  <button class="skip" type="button" id="skip">Skip</button>
+  <section class="app" id="app" aria-live="polite"></section>
+  <div class="foot" id="foot"><span><a href="#" id="signin">Member sign-in</a></span><span class="proto">Prototype · any eight characters open it · 0047 RSRV, 7K2M Q9DX, R4VN 81TC, H6PZ 3W5L show each insignia</span></div>
+</div>
+<script type="module" src="threshold.js"></script>
+</body>
+</html>
