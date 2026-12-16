@@ -22,6 +22,13 @@ body.lit { --fg: var(--ink); --dim: #5d6c74; }
 #film { position: fixed; inset: 0; width: 100%; height: 100%; object-fit: cover; background: #000; opacity: 0; transition: opacity .7s ease; pointer-events: none; }
 #film.on { opacity: 1; }
 body.filmed #gl, body.filmed #fx { visibility: hidden; }
+body.page #gl, body.page #fx { visibility: hidden; }
+#film.cut { transition: none; }
+/* The Page: the code stays on the page as the wash reaches it, takes the blue, and goes under */
+.field.sink { pointer-events: none; }
+.field.sink .hair, .field.sink .lbl, .field.sink .msg { opacity: 0; transition: opacity .5s; }
+.field.sink input { animation: sink 1.5s .75s cubic-bezier(.4, 0, .2, 1) forwards; }
+@keyframes sink { 35% { color: #3F668F; filter: blur(0); } 100% { color: #3F668F; filter: blur(9px); opacity: 0; transform: translateY(5px) scale(.985); } }
 #film.out { transition: opacity 1.1s ease; opacity: 0; }
 .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .ui { position: fixed; inset: 0; color: var(--fg); pointer-events: none; }
@@ -89,7 +96,8 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 <div class="ui">
   <span class="mark" aria-hidden="true">PR6</span>
   <div class="dirs" role="group" aria-label="Direction (prototype)">
-    <button type="button" data-d="a" aria-pressed="true">A · Cut</button>
+    <button type="button" data-d="p" aria-pressed="true">The Page</button>
+    <button type="button" data-d="a" aria-pressed="false">A · Cut</button>
     <button type="button" data-d="b" aria-pressed="false">B · Pour</button>
     <button type="button" data-d="c" aria-pressed="false">C · Exposure</button>
     <button type="button" class="rp" id="replay">Replay</button>

@@ -16,7 +16,7 @@ const fx = $('#fx'), g2 = fx.getContext('2d');
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SEALS = { '0047RSRV': 'ouroboros', '7K2MQ9DX': 'djed', R4VN81TC: 'scarab', H6PZ3W5L: 'shen' };
 const ORDER = ['ouroboros', 'djed', 'scarab', 'shen'];
-const NAMES = { a: 'cut', b: 'pour', c: 'exposure' };
+const NAMES = { p: 'page', a: 'cut', b: 'pour', c: 'exposure' };
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 const io = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
@@ -287,7 +287,7 @@ if (gl) {
 
 // ------------------------------------------------------------------------------------------------ state + camera
 const st = {
-  mode: 'a', id: 'ouroboros', phase: 'void', outline: [], anchor: [50, 50],
+  mode: 'p', id: 'ouroboros', phase: 'void', outline: [], anchor: [50, 50],
   reveal: 0, slab: 0, carve: 0, cut: 0, fall: 0, push: 0, la: 2.6, pour: 0, set: 0, scan: 0, flare: 0, open: 0,
   ptr: [0, 0, 0], rips: [], shake: 0,
 };
@@ -330,7 +330,7 @@ function layout() {
   const cx = W / 2, top = (H - dh) / 2 + (narrow ? H * 0.02 : 0), cy = top + dh * 0.36, u = 100 / S;
   L = { S, cx, cy, door: [50 - dw / 2 * u, 50 - (cy - top) * u, 50 + dw / 2 * u, 50 - (cy - top) * u + dh * u] };
   F = S * D0 / 100;
-  const at = st.mode === 'a' ? (narrow ? [W * 0.5, H * 0.72] : [W * 0.7, H * 0.68]) : st.mode === 'b' ? [W * 0.5, H * 0.72] : [W * 0.5, H * 0.6];
+  const at = st.mode === 'p' ? [W * 0.5, H * 0.5] : st.mode === 'a' ? (narrow ? [W * 0.5, H * 0.72] : [W * 0.7, H * 0.68]) : st.mode === 'b' ? [W * 0.5, H * 0.72] : [W * 0.5, H * 0.6];
   L.field = at; const f = $('#field'); f.style.left = at[0] + 'px'; f.style.top = at[1] + 'px';
   const who = $('#who'); who.style.left = cx + 'px'; who.style.top = (cy + S * 0.42) + 'px';
 }
@@ -405,10 +405,10 @@ function streamToOutline(sec, col, size, add_, lift) {
 
 // ------------------------------------------------------------------------------------------------ drawing + clock
 function draw(t) {
-  if (!gl) return;
+  if (!gl || st.mode === 'p') return;                     // The Page is a blank page: nothing to draw
   gl.viewport(0, 0, cv.width, cv.height);
   gl.uniform2f(U.uRes, cv.width, cv.height); gl.uniform1f(U.uT, t); gl.uniform1f(U.uDpr, dpr);
-  gl.uniform1f(U.uMode, { a: 0, b: 1, c: 2 }[st.mode]);
+  gl.uniform1f(U.uMode, { p: 0, a: 0, b: 1, c: 2 }[st.mode]);
   gl.uniform3f(U.uRo, ...ro);
   gl.uniformMatrix3fv(U.uR, false, [R[0][0], R[1][0], R[2][0], R[0][1], R[1][1], R[2][1], R[0][2], R[1][2], R[2][2]]);
   gl.uniform1f(U.uF, F * dpr); gl.uniform2f(U.uPP, L.cx * dpr, L.cy * dpr);
@@ -437,7 +437,7 @@ function tick(dt) {
   for (const f of every) f(dt);
   st.ptr[2] += (ptrWant - st.ptr[2]) * (1 - Math.pow(0.02, dt));
   st.flare *= Math.pow(0.02, dt); st.shake *= Math.pow(0.004, dt);
-  if (st.mode === 'a' && st.phase === 'void') {
+  if ((st.mode === 'a' || st.mode === 'p') && st.phase === 'void') {
     const dx = st.ptr[0] - L.field[0], dy = st.ptr[1] - L.field[1], near = Math.max(0, 1 - Math.hypot(dx, dy) / 340) * st.ptr[2];
     const v = Math.max(near, document.activeElement === $('#code') ? 1 : 0, touch ? 0.6 : 0);
     $('#field').style.setProperty('--near', (0.14 + 0.86 * v).toFixed(3)); $('#field').style.setProperty('--nearx', (0.3 + 0.7 * v).toFixed(3));
@@ -492,7 +492,7 @@ const go = (sec, key, to, e = io) => { const from = st[key]; return tween(sec, (
 
 // B and C play a simulated, path-traced take (Blender: Mantaflow liquid, cloth, Cycles light). Rendered for the
 // ouroboros seal only in this preview; the live site would carry one take per seal. ?live=1 keeps the shader versions.
-const FILMS = { b: 'films/pour', c: 'films/exposure' };
+const FILMS = { p: 'films/page', b: 'films/pour', c: 'films/exposure' };
 const filmOn = () => FILMS[st.mode] && q.get('live') !== '1' && !window.PR6T_NOFILM;
 const filmV = $('#film');
 function preloadFilm() {
@@ -508,11 +508,12 @@ async function seqFilm(alive, fallback) {
   });
   if (!alive()) return;
   if (!ok) return fallback(alive);
-  leaveField();
-  await wait(0.35); if (!alive()) return;
+  const page = st.mode === 'p';
+  if (page) { code.blur(); field.classList.add('sink'); v.classList.add('cut'); setTimeout(() => alive() && document.body.classList.add('dark'), 2600); }
+  else { leaveField(); await wait(0.35); if (!alive()) return; }
   v.currentTime = 0; v.classList.remove('out'); v.classList.add('on');
   try { await v.play(); } catch (e) { v.classList.remove('on'); return fallback(alive); }
-  const whoAt = { b: 4.4, c: 5.6 }[st.mode];
+  const whoAt = { p: 6.6, b: 4.4, c: 5.6 }[st.mode];
   await new Promise((res) => {
     const tk = () => {
       if (!alive() || skipping) return res();
@@ -525,7 +526,7 @@ async function seqFilm(alive, fallback) {
   delete v.dataset.who;
   if (!alive()) return;
   if (skipping) v.pause();
-  $('#who').classList.remove('on');
+  $('#who').classList.remove('on'); v.classList.remove('cut'); leaveField();
   document.body.classList.remove('dark'); document.body.classList.add('lit', 'filmed');
   v.classList.add('out'); setTimeout(() => { v.classList.remove('on', 'out'); }, 1200);
 }
@@ -536,7 +537,7 @@ async function present(c) {
   setInsignia(id); st.phase = 'reveal';
   $('#nm').textContent = INSIGNIA[id].name; $('#mn').textContent = INSIGNIA[id].meaning;
   skipB.classList.add('on');
-  const seq = { a: seqCut, b: seqPour, c: seqExposure }[st.mode];
+  const seq = { p: async () => { leaveField(); await wait(0.6); }, a: seqCut, b: seqPour, c: seqExposure }[st.mode];
   if (filmOn()) await seqFilm(alive, seq); else await seq(alive);
   if (!alive()) return;
   every.clear(); skipB.classList.remove('on'); skipping = false;
@@ -699,25 +700,25 @@ function reset() {
   Object.assign(st, { reveal: 0, slab: 0, carve: 0, cut: 0, fall: 0, push: 0, la: 2.6, pour: 0, set: 0, scan: 0, flare: 0, open: 0, rips: [], shake: 0, phase: 'void' });
   Object.assign(cam, { yaw: 0, pitch: 0, roll: 0, D: 260, tx: 0, ty: 0, drift: 1 });
   if (st.mode === 'b') Object.assign(cam, { pitch: 0.12 });
-  document.body.classList.toggle('dark', st.mode !== 'a'); document.body.classList.remove('lit');
+  document.body.classList.toggle('dark', st.mode === 'b' || st.mode === 'c'); document.body.classList.toggle('page', st.mode === 'p'); field.classList.remove('sink'); document.body.classList.remove('lit');
   filmV.pause(); filmV.classList.remove('on', 'out'); document.body.classList.remove('filmed');
   $('#app').classList.remove('on'); $('#app').innerHTML = ''; $('#who').classList.remove('on'); skipB.classList.remove('on');
   field.classList.remove('gone', 'bad'); code.value = ''; code.style.color = ''; msg.textContent = ''; lastLen = 0;
-  field.style.setProperty('--near', st.mode === 'a' ? '.14' : '.5'); field.style.setProperty('--nearx', st.mode === 'a' ? '.3' : '1');
+  const faint = st.mode === 'a' || st.mode === 'p'; field.style.setProperty('--near', faint ? '.14' : '.5'); field.style.setProperty('--nearx', faint ? '.3' : '1');
   setInsignia(st.id || 'ouroboros'); layout(); solveCamera(clock);
   preloadFilm();
   if (!touch) setTimeout(() => code.focus({ preventScroll: true }), 50);
 }
 document.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => {
   st.mode = b.dataset.d; document.querySelectorAll('[data-d]').forEach((x) => x.setAttribute('aria-pressed', x === b));
-  history.replaceState(null, '', location.pathname + location.search.replace(/[?&]d=[abc]/, '') + '#' + NAMES[st.mode]); reset();
+  history.replaceState(null, '', location.pathname + location.search.replace(/[?&]d=[pabc]/, '') + '#' + NAMES[st.mode]); reset();
 }));
 $('#replay').addEventListener('click', reset);
 $('#signin').addEventListener('click', (e) => { e.preventDefault(); msg.textContent = 'Members sign in with their email and password (prototype: not wired here).'; });
 
 const q = new URLSearchParams(location.search);
 const fromHash = Object.keys(NAMES).find((k) => '#' + NAMES[k] === location.hash);
-if (fromHash || /^[abc]$/.test(q.get('d') || '')) { st.mode = fromHash || q.get('d'); document.querySelectorAll('[data-d]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.d === st.mode)); }
+if (fromHash || /^[pabc]$/.test(q.get('d') || '')) { st.mode = fromHash || q.get('d'); document.querySelectorAll('[data-d]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.d === st.mode)); }
 if (!gl) document.body.insertAdjacentHTML('beforeend', '<p style="position:fixed;top:50px;left:18px;font-size:13px">This preview needs WebGL 2.</p>');
 reset();
 requestAnimationFrame((t) => { last = t; frame(t); });
