@@ -296,11 +296,11 @@ if (gl) {
     if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
     const u = {}; for (const n of [...base, ...extra]) u[n] = gl.getUniformLocation(p, n); return { p, u };
   };
-  OP.d = mk(CELL, ['uCam', 'uF', 'uForm', 'uOpen', 'uThin', 'uNuc', 'uRot', 'uBall', 'uN']);
+  OP.d = mk(CELL, ['uCam', 'uF', 'uForm', 'uOpen', 'uThin', 'uNuc', 'uRot', 'uBall', 'uN', 'uMag', 'uSpk', 'uSpkAll']);
   OP.e = mk(INKS, ['uDrop', 'uNd', 'uGather', 'uThinI', 'uZoom', 'uZc']);
   OP.f = mk(FROST, ['uBreath', 'uField', 'uKeys', 'uGrow', 'uIce', 'uThaw']);
 }
-const org = { balls: [], form: 0, open: 0, thin: 1, nuc: 1, rot: 0, cam: [0, 0, -4.2], cy: 0.44, light: 0, calm: 0,
+const org = { mag: [0, 0], spk: 0, spkAll: 0.12, kick: 0, balls: [], form: 0, open: 0, thin: 1, nuc: 1, rot: 0, cam: [0, 0, -4.2], cy: 0.44, light: 0, calm: 0,
   drops: [], gather: 0, thinI: 1, zoom: 1, zc: [0, 0], breath: [], keys: 0, grow: 0, ice: 0, thaw: 0, lastBreath: 0 };
 
 // ------------------------------------------------------------------------------------------------ state + camera
@@ -687,7 +687,7 @@ function holeOf() {
   return best > 4 ? [(bx - 50) / 50, -(by - 50) / 50] : [(st.anchor[0] - 50) / 50, -(st.anchor[1] - 50) / 50];
 }
 function orgReset() {
-  Object.assign(org, { form: 0, open: 0, thin: 1, nuc: 1, rot: 0, cam: [0, 0, -4.2], cy: 0.44, light: 0, calm: 0, gather: 0, thinI: 1, zoom: 1, zc: [0, 0], keys: 0, grow: 0, ice: 0, thaw: 0 });
+  Object.assign(org, { spk: 0, spkAll: 0.12, kick: 0, form: 0, open: 0, thin: 1, nuc: 1, rot: 0, cam: [0, 0, -4.2], cy: 0.44, light: 0, calm: 0, gather: 0, thinI: 1, zoom: 1, zc: [0, 0], keys: 0, grow: 0, ice: 0, thaw: 0 });
   org.balls = [{ x: 0, y: 0, z: 0, r: 0.05, tx: 0, ty: 0, tz: 0, tr: 0.36, ph: 0 }];
   org.drops = []; org.breath = [];
 }
@@ -695,7 +695,7 @@ function orgKey() {
   const n = norm(code.value).length;
   if (st.mode === 'd') {
     const m = org.balls[0], a = n * 2.39996 + 0.6, rr = rnd(0.56, 0.78), dx = Math.cos(a), dy = Math.sin(a);
-    m.tr = Math.max(0.26, 0.36 - n * 0.012); m.pulse = 0.05; m.vx = (m.vx || 0) - dx * 0.6; m.vy = (m.vy || 0) - dy * 0.6;
+    m.tr = Math.max(0.26, 0.36 - n * 0.012); m.pulse = 0.05; org.kick = 0.7; m.vx = (m.vx || 0) - dx * 0.6; m.vy = (m.vy || 0) - dy * 0.6;
     org.balls.push({ x: m.x + dx * m.r * 0.6, y: m.y + dy * m.r * 0.6, z: 0, r: 0.06, vx: dx * 2.2, vy: dy * 2.2, k: 26,
       tx: dx * rr, ty: dy * rr * 0.78, tz: rnd(-0.25, 0.25), tr: rnd(0.13, 0.19), ph: rnd(0, 9) });
   }
@@ -719,6 +719,13 @@ const keyOf = (x, y) => (((Math.atan2(-y, x) / (2 * Math.PI) + 0.75) % 1) + 1) %
 function orgStep(dt) {
   if (st.mode !== 'd') return;
   const w = 1 - org.calm, h = Math.min(dt, 1 / 30);
+  // the cursor is a magnet held just in front of the glass
+  const Fp = 0.95 * Math.min(W, H), dz = -org.cam[2];
+  const mx = (st.ptr[0] - W * 0.5) * dz / Fp, my = -(st.ptr[1] - H * org.cy) * dz / Fp;
+  org.mag[0] += (mx - org.mag[0]) * (1 - Math.pow(0.002, dt)); org.mag[1] += (my - org.mag[1]) * (1 - Math.pow(0.002, dt));
+  const want = st.phase === 'void' ? st.ptr[2] * 1.1 + org.kick : 0;
+  org.spk += (want - org.spk) * (1 - Math.pow(want > org.spk ? 0.05 : 0.15, dt));
+  org.kick *= Math.pow(0.08, dt);
   const lean = st.phase === 'void' ? [(st.ptr[0] / W - 0.5) * 0.35 * st.ptr[2], -(st.ptr[1] / H - 0.44) * 0.35 * st.ptr[2]] : [0, 0];
   org.balls.forEach((b, i) => {
     if (b.next && clock >= b.at) { [b.tx, b.ty] = b.next; b.next = null; }
@@ -744,6 +751,7 @@ function drawOrg(t) {
     gl.uniform2f(u.uC, W * 0.5 * dpr, H * (1 - org.cy) * dpr);
     gl.uniform3f(u.uCam, ...org.cam); gl.uniform1f(u.uF, 0.95 * Math.min(W, H) * dpr);
     for (const n of ['form', 'open', 'thin', 'nuc', 'rot']) gl.uniform1f(u['u' + n[0].toUpperCase() + n.slice(1)], org[n]);
+    gl.uniform3f(u.uMag, org.mag[0], org.mag[1], -1); gl.uniform1f(u.uSpk, org.spk); gl.uniform1f(u.uSpkAll, org.spkAll);
     const b = new Float32Array(48); org.balls.slice(0, 12).forEach((x, i) => b.set([x.x, x.y, x.z, x.r], i * 4));
     gl.uniform4fv(u.uBall, b); gl.uniform1i(u.uN, Math.min(12, org.balls.length));
   } else {
@@ -773,15 +781,18 @@ async function seqCell(alive) {
   await wait(1.2); if (!alive()) return;
   // they fuse: the sign grows along its line behind them, and the nucleus dissolves into it
   to(org, 1.6, { nuc: 0 });
+  to(org, 1.2, { spkAll: 0 });
   await to(org, 2.0, { form: 1 }, io); if (!alive()) return;
   org.balls.forEach((b) => { b.tr = 0.05; });
+  to(org, 0.5, { spkAll: 0.8 }, out3).then(() => to(org, 1.4, { spkAll: 0.32 }));      // the sign takes the field: it crowns
+  to(org, 3.0, { rot: 0.55 }, (k) => Math.sin(k * Math.PI) ** 2);                    // and turns, so the spikes read in profile
   if (!(await showWho(alive, 2.0))) return;
   // it dilates, and you go through the opening into the light beyond it
   const [hx, hy] = holeOf();
   to(org, 0.8, { cy: 0.5 });
   const c0 = [...org.cam];
   tween(2.8, (k) => { org.cam = [lerp(c0[0], hx * 1.6, io(k)), lerp(c0[1], hy * 1.6, io(k)), lerp(c0[2], 1.2, k * k * k)]; }, (k) => k);
-  to(org, 2.8, { open: 1, thin: 0.5 }, (k) => k * k);
+  to(org, 2.8, { open: 1, thin: 0.5 }, (k) => k * k); to(org, 1.2, { spkAll: 0 });
   await wait(2.0); if (!alive()) return;
   await to(org, 0.8, { light: 0.6 }, out3); if (!alive()) return;
   toApp(); await to(org, 1.1, { light: 0 }, io);
