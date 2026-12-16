@@ -465,6 +465,11 @@ function tick(dt) {
     const v = Math.max(near, document.activeElement === $('#code') ? 1 : 0, touch ? 0.6 : 0);
     $('#field').style.setProperty('--near', (0.14 + 0.86 * v).toFixed(3)); $('#field').style.setProperty('--nearx', (0.3 + 0.7 * v).toFixed(3));
   }
+  // the bone: only after a while of nothing, and only while nothing is typed
+  st.idle = (st.idle || 0) + dt;
+  const empty = !norm(code.value).length;
+  st.bone = st.phase === 'void' && empty && st.idle > (touch ? 3.5 : 6);
+  field.classList.toggle('bone', st.bone); field.classList.toggle('typed', !empty);
   stepParts(dt);
   if (ORG[st.mode]) orgStep(dt);
   solveCamera(clock);
@@ -482,7 +487,7 @@ function frame(now) {
 
 // ------------------------------------------------------------------------------------------------ input
 let touch = false;
-addEventListener('pointermove', (e) => { st.ptr[0] = e.clientX; st.ptr[1] = e.clientY; ptrWant = 1; if (e.pointerType === 'touch') touch = true; breathe(e.clientX, e.clientY); });
+addEventListener('pointermove', (e) => { st.idle = 0; st.ptr[0] = e.clientX; st.ptr[1] = e.clientY; ptrWant = 1; if (e.pointerType === 'touch') touch = true; breathe(e.clientX, e.clientY); });
 document.addEventListener('pointerleave', () => { ptrWant = 0; });
 addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') touch = true; });
 const code = $('#code'), field = $('#field'), msg = $('#msg');
@@ -495,6 +500,7 @@ const norm = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const fmt = (s) => (s.length > 4 ? s.slice(0, 4) + ' ' + s.slice(4) : s);
 let lastLen = 0;
 code.addEventListener('input', () => {
+  st.idle = 0;
   const c = norm(code.value).slice(0, 8); code.value = fmt(c); field.classList.remove('bad'); msg.textContent = '';
   if (c.length > lastLen) keystroke();
   else if (c.length < lastLen) unkey();
@@ -509,7 +515,7 @@ function keystroke() {
   if (st.mode === 'b') { const Q = unproject(sx, sy - 6); add({ k: 'drop', x: Q[0], y: Q[1], z: -90, vz: 220, g: [0, 0, 300], life: 2, size: 0.55, col: '#E9ECE8' }); }
   if (st.mode === 'c') { st.flare = 1; for (let i = 0; i < 18; i++) add({ k: 'mote', x: P[0] + rnd(-25, 25), y: P[1] + rnd(-0.5, 0.5), z: -rnd(0, 3), vx: rnd(-20, 20), vy: rnd(-3, 3), drag: 2, life: rnd(0.5, 1.1), size: rnd(0.15, 0.35), col: '#A5C7DB', add: true }); }
 }
-field.addEventListener('submit', (e) => { e.preventDefault(); const c = norm(code.value); if (c.length === 8) present(c); else bad('Eight characters, as written inside your invitation.'); });
+field.addEventListener('submit', (e) => { e.preventDefault(); const c = norm(code.value); if (c.length === 8) present(c); else bad('Eight.'); });
 function bad(t) { field.classList.add('bad'); msg.textContent = t; }
 
 // ------------------------------------------------------------------------------------------------ the sequences
@@ -721,9 +727,11 @@ function orgStep(dt) {
   const w = 1 - org.calm, h = Math.min(dt, 1 / 30);
   // the cursor is a magnet held just in front of the glass
   const Fp = 0.95 * Math.min(W, H), dz = -org.cam[2];
-  const mx = (st.ptr[0] - W * 0.5) * dz / Fp, my = -(st.ptr[1] - H * org.cy) * dz / Fp;
+  const [px, py] = st.bone ? L.field : st.ptr;                                   // idle: the spikes point to where you write
+  let mx = (px - W * 0.5) * dz / Fp, my = -(py - H * org.cy) * dz / Fp;
+  if (st.bone) { const l = Math.hypot(mx, my) || 1; mx = mx / l * 0.62; my = my / l * 0.62; }   // held just under the drop's skin
   org.mag[0] += (mx - org.mag[0]) * (1 - Math.pow(0.002, dt)); org.mag[1] += (my - org.mag[1]) * (1 - Math.pow(0.002, dt));
-  const want = st.phase === 'void' ? st.ptr[2] * 1.1 + org.kick : 0;
+  const want = st.phase === 'void' ? (st.bone ? 0.75 + 0.35 * Math.sin(clock * 2.6) : st.ptr[2] * 1.1) + org.kick : 0;
   org.spk += (want - org.spk) * (1 - Math.pow(want > org.spk ? 0.05 : 0.15, dt));
   org.kick *= Math.pow(0.08, dt);
   const lean = st.phase === 'void' ? [(st.ptr[0] / W - 0.5) * 0.35 * st.ptr[2], -(st.ptr[1] / H - 0.44) * 0.35 * st.ptr[2]] : [0, 0];
@@ -886,7 +894,7 @@ function reset() {
   document.body.classList.toggle('dark', st.mode === 'b' || st.mode === 'c'); document.body.classList.toggle('page', st.mode === 'p'); field.classList.remove('sink'); document.body.classList.remove('lit');
   filmV.pause(); filmV.classList.remove('on', 'out'); document.body.classList.remove('filmed');
   $('#app').classList.remove('on'); $('#app').innerHTML = ''; $('#who').classList.remove('on'); skipB.classList.remove('on');
-  field.classList.remove('gone', 'bad'); code.value = ''; code.style.color = ''; msg.textContent = ''; lastLen = 0;
+  field.classList.remove('gone', 'bad', 'typed', 'bone'); st.idle = 0; code.value = ''; code.style.color = ''; msg.textContent = ''; lastLen = 0;
   const faint = st.mode === 'a' || st.mode === 'p' || ORG[st.mode]; field.style.setProperty('--near', faint ? '.14' : '.5'); field.style.setProperty('--nearx', faint ? '.3' : '1');
   setInsignia(st.id || 'ouroboros'); layout(); solveCamera(clock); orgReset();
   preloadFilm();

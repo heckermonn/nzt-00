@@ -43,7 +43,19 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 @media (max-width: 700px) { .dirs { left: 56px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; } .dirs button { flex: none; } }
 .mark { position: fixed; top: 16px; left: 18px; font: 700 13px/1 var(--sans); letter-spacing: .14em; color: var(--fg); opacity: .5; z-index: 5; }
 
-/* the one cue: a hairline you can write on */
+/* hidden on purpose: no label, no line, no slots. You can type anywhere. The bone, after a while of nothing:
+   the drop leans its spikes toward one spot below it, and a single orange caret breathes there. */
+.field .bonec { position: absolute; left: 50%; top: 9px; width: 1.5px; height: 24px; margin-left: -.75px; background: var(--orange); opacity: 0; pointer-events: none; }
+.field.bone:not(.typed) .bonec { animation: bone 2.4s ease-in-out infinite; }
+@keyframes bone { 0%, 100% { opacity: 0; } 45%, 60% { opacity: .85; } }
+.field:not(.typed) input { caret-color: transparent; }
+.field input::placeholder { opacity: 0 !important; }
+.field .lbl { display: none; }
+.field:not(.typed):not(.bad) .hair { opacity: 0 !important; }
+.field.typed .hair { opacity: .12 !important; transform: scaleX(1) !important; }
+.field input { color: var(--dim); }
+.foot a { opacity: .55; }
+/* the field */
 .field { position: fixed; width: min(320px, 74vw); transform: translate(-50%, -50%); transition: opacity .8s; }
 .field input { width: 100%; background: none; border: 0; outline: 0; color: var(--fg); font: 400 22px/1 var(--mono); letter-spacing: .42em; text-transform: uppercase; text-align: center; padding: 10px 0 12px; caret-color: var(--orange); }
 .field input::placeholder { color: var(--fg); opacity: .16; letter-spacing: .42em; }
@@ -107,9 +119,9 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
     <button type="button" class="rp" id="replay">Replay</button>
   </div>
   <form class="field" id="field" novalidate autocomplete="off">
-    <span class="lbl" aria-hidden="true">Invitation</span>
+    <i class="bonec" aria-hidden="true"></i>
     <label class="sr" for="code">Invitation code, eight characters</label>
-    <input id="code" type="text" maxlength="9" placeholder="········" autocapitalize="characters" autocorrect="off" spellcheck="false" inputmode="text" aria-describedby="msg">
+    <input id="code" type="text" maxlength="9" autocapitalize="characters" autocorrect="off" spellcheck="false" inputmode="text" aria-describedby="msg">
     <i class="hair" aria-hidden="true"></i>
     <p class="msg" id="msg" role="status"></p>
   </form>
