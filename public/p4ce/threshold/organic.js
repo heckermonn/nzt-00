@@ -40,13 +40,22 @@ float map(vec3 p) {
     float sc = 1. + uOpen * 1.6;
     vec3 q = p / sc;
     vec2 w = vec2(sig(q.xy) + .03, abs(q.z) - .12);
-    float ds = (min(max(w.x, w.y), 0.) + length(max(w, 0.)) - .075) * sc + (1. - uForm) * .8;
+    float key = fract(atan(-q.y, q.x) / 6.2831853 + .75);                 // where along the line, as the cells were placed
+    float lf = clamp((uForm * 1.35 - key) / .35, 0., 1.);
+    lf = lf * lf * (3. - 2. * lf);
+    float ds = (min(max(w.x, w.y), 0.) + length(max(w, 0.)) - .075) * sc + (1. - lf) * .7;
     d = smin(d, ds, .16);
   }
   return d + .02 * (n3(p * 3.2 + vec3(0, 0, uT * .4)) - .5) + .01 * sin(p.x * 8. + uT * 1.4) * sin(p.y * 7. - uT * 1.1);
 }
 vec3 nrm(vec3 p) { vec2 e = vec2(.003, -.003);
   return normalize(e.xyy * map(p + e.xyy) + e.yyx * map(p + e.yyx) + e.yxy * map(p + e.yxy) + e.xxx * map(p + e.xxx)); }
+vec3 env(vec3 r) {                                                       // a soft white studio: a high window, a low bounce
+  vec3 c = mix(MIST * .9, vec3(1.), smoothstep(-.3, .9, r.y));
+  c += 1.3 * smoothstep(.93, .985, dot(r, normalize(vec3(-.45, .75, -.5))));
+  c += .5 * smoothstep(.9, .99, dot(r, normalize(vec3(.8, .1, -.6))));
+  return c;
+}
 vec3 page(vec2 uv) {
   float m = fbm(uv * 2.4 + vec2(uT * .015, -uT * .01));
   vec2 c = uv - .5;
@@ -58,7 +67,11 @@ void main() {
   vec3 col = page(uv);
   // the page sits behind the cell; the cell's shadow falls on it, soft
   vec3 P = ro + rd * ((1.1 - ro.z) / rd.z);
-  if (ro.z < 1.) { float s = map(vec3(P.xy + vec2(.18, .26), 0.)); col *= 1. - .14 * smoothstep(.55, -.15, s); }
+  if (ro.z < 1.) {
+    float s = map(vec3(P.xy + vec2(.18, .26), 0.));
+    col *= 1. - .15 * smoothstep(.55, -.15, s);
+    col += vec3(.86, .93, 1.) * .16 * smoothstep(-.04, -.24, map(vec3(P.xy + vec2(.12, .17), 0.)));   // light the gel gathers onto the page
+  }
   float t = 0., d = 0.; bool hit = false;
   float inside = step(map(ro), 0.);
   if (inside < .5) for (int i = 0; i < 110; i++) { vec3 p = ro + rd * t; d = map(p); if (d < .001 + .0012 * t) { hit = true; break; } t += d * mix(.85, .55, uOpen); if (t > 9.) break; }
@@ -69,7 +82,8 @@ void main() {
     for (int i = 1; i < 15; i++) { vec3 q = p + rd * (float(i) * .055); if (map(q) < 0.) th += .055;
       vec3 qn = q; qn.xz = rot(uRot) * qn.xz; nu += step(length(qn - uBall[0].xyz), uBall[0].w * .42) * .055; }
     vec3 rf = refract(rd, n, .75);
-    vec3 behind = page(uv + rf.xy * (.04 + th * .1));
+    vec2 off = rf.xy * (.04 + th * .1);
+    vec3 behind = vec3(page(uv + off).r, page(uv + off * 1.07).g, page(uv + off * 1.15).b);   // a touch of dispersion
     vec3 sigma = vec3(1.15, .8, .52) * 1.9 * uThin;                     // deep blue where it is thick, clear where thin
     vec3 c = behind * exp(-sigma * th);
     c = mix(c, DEEP * .62, (1. - exp(-nu * 7.)) * uNuc);
@@ -77,9 +91,10 @@ void main() {
     float fr = pow(1. - max(dot(n, -rd), 0.), 3.);
     vec3 L = normalize(vec3(-.45, .65, -.62));
     float sp = pow(max(dot(reflect(rd, n), L), 0.), 70.) + .35 * pow(max(dot(reflect(rd, n), normalize(vec3(.6, .2, -.8))), 0.), 30.);
-    c = mix(c, mix(MIST, vec3(1.), .5 + .5 * n.y), fr * .65) + sp * .9;
+    c = mix(c, env(reflect(rd, n)), .06 + fr * .6) + sp * .5;
     col = c;
   }
+  if (!hit && inside < .5) col = mix(col, vec3(1.), uOpen * uOpen * .45 * smoothstep(.65, 0., length((uv - .5) * vec2(uRes.x / uRes.y, 1.))));   // light beyond the opening
   if (inside > .5) col = mix(page(uv) * exp(-vec3(1.05, .62, .32) * 1.1 * uThin), DEEP, .18);
   col += (h21(fc + fract(uT)) - .5) * .012;
   o = vec4(clamp(col, 0., 1.), 1.);

@@ -339,9 +339,10 @@ function unproject(sx, sy) {
   return [ro[0] + dir[0] * t, ro[1] + dir[1] * t, 0];
 }
 
+let quality = 1, slow = 0;                               // the organic shaders drop resolution if a device struggles
 let W = 0, H = 0, dpr = 1, L = { cx: 0, cy: 0, S: 1, door: [0, 0, 1, 1], field: [0, 0] };
 function layout() {
-  dpr = Math.min(devicePixelRatio || 1, ORG[st.mode] ? 1.25 : 2); W = innerWidth; H = innerHeight;
+  dpr = Math.min(devicePixelRatio || 1, ORG[st.mode] ? 1.25 : 2) * (ORG[st.mode] ? quality : 1); W = innerWidth; H = innerHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); fx.width = cv.width; fx.height = cv.height;
   const narrow = W < 700;
   const dh = H * (narrow ? 0.74 : 0.84), dw = Math.min(dh * 0.46, W * 0.82), S = dw * 0.95;
@@ -471,6 +472,10 @@ function tick(dt) {
 function frame(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (!frozen) tick(dt);
+  if (!frozen && ORG[st.mode] && document.visibilityState === 'visible') {
+    slow = dt > 0.026 ? slow + dt : Math.max(0, slow - dt * 0.5);
+    if (slow > 1.2 && quality > 0.55) { quality *= 0.85; slow = 0; layout(); }
+  }
   draw(clock); drawParts();
   requestAnimationFrame(frame);
 }
@@ -689,9 +694,10 @@ function orgReset() {
 function orgKey() {
   const n = norm(code.value).length;
   if (st.mode === 'd') {
-    const m = org.balls[0], a = n * 2.39996 + 0.6, rr = rnd(0.56, 0.78);
-    m.tr = Math.max(0.26, 0.36 - n * 0.012);
-    org.balls.push({ x: m.x, y: m.y, z: 0, r: 0.04, tx: Math.cos(a) * rr, ty: Math.sin(a) * rr * 0.78, tz: rnd(-0.25, 0.25), tr: rnd(0.13, 0.19), ph: rnd(0, 9) });
+    const m = org.balls[0], a = n * 2.39996 + 0.6, rr = rnd(0.56, 0.78), dx = Math.cos(a), dy = Math.sin(a);
+    m.tr = Math.max(0.26, 0.36 - n * 0.012); m.pulse = 0.05; m.vx = (m.vx || 0) - dx * 0.6; m.vy = (m.vy || 0) - dy * 0.6;
+    org.balls.push({ x: m.x + dx * m.r * 0.6, y: m.y + dy * m.r * 0.6, z: 0, r: 0.06, vx: dx * 2.2, vy: dy * 2.2, k: 26,
+      tx: dx * rr, ty: dy * rr * 0.78, tz: rnd(-0.25, 0.25), tr: rnd(0.13, 0.19), ph: rnd(0, 9) });
   }
   if (st.mode === 'e') {
     const [fx_, fy_] = toSignU(L.field[0], L.field[1]);
@@ -709,13 +715,23 @@ function breathe(x, y) {
   if (st.mode !== 'f' || st.phase !== 'void' || clock - org.lastBreath < 0.07) return;
   org.lastBreath = clock; org.breath.push([x * dpr, (H - y) * dpr, clock, 70 * dpr]); if (org.breath.length > 10) org.breath.shift();
 }
+const keyOf = (x, y) => (((Math.atan2(-y, x) / (2 * Math.PI) + 0.75) % 1) + 1) % 1;      // same as the shader's sweep
 function orgStep(dt) {
   if (st.mode !== 'd') return;
-  const k = 1 - Math.pow(0.05, dt), kr = 1 - Math.pow(0.02, dt), w = 1 - org.calm;
+  const w = 1 - org.calm, h = Math.min(dt, 1 / 30);
   const lean = st.phase === 'void' ? [(st.ptr[0] / W - 0.5) * 0.35 * st.ptr[2], -(st.ptr[1] / H - 0.44) * 0.35 * st.ptr[2]] : [0, 0];
   org.balls.forEach((b, i) => {
+    if (b.next && clock >= b.at) { [b.tx, b.ty] = b.next; b.next = null; }
+    if (org.form > 0 && i && !b.gone && org.form * 1.35 - keyOf(b.tx, b.ty) > 0.25) { b.gone = true; b.tr = 0.05; }
     const wx = Math.sin(clock * 0.55 + b.ph) * 0.07 * w + (i ? 0 : lean[0]), wy = Math.cos(clock * 0.47 + b.ph * 1.3) * 0.06 * w + (i ? 0 : lean[1]), wz = Math.sin(clock * 0.4 + b.ph * 2) * 0.08 * w;
-    b.x += (b.tx + wx - b.x) * k; b.y += (b.ty + wy - b.y) * k; b.z += (b.tz + wz - b.z) * k; b.r += (b.tr * (1 + 0.04 * Math.sin(clock * 1.7 + b.ph) * w) - b.r) * kr;
+    // springs, a little under-damped: buds overshoot and settle, like something alive
+    const K = b.k || 34, D = 6.5;
+    b.vx = b.vx || 0; b.vy = b.vy || 0; b.vz = b.vz || 0; b.vr = b.vr || 0;
+    b.vx = (b.vx || 0) + ((b.tx + wx - b.x) * K - b.vx * D) * h; b.vy = (b.vy || 0) + ((b.ty + wy - b.y) * K - b.vy * D) * h; b.vz = (b.vz || 0) + ((b.tz + wz - b.z) * K - b.vz * D) * h;
+    b.x += b.vx * h; b.y += b.vy * h; b.z += b.vz * h;
+    const rt = b.tr * (1 + 0.04 * Math.sin(clock * 1.7 + b.ph) * w) + (b.pulse || 0);
+    b.vr = (b.vr || 0) + ((rt - b.r) * 60 - b.vr * 7) * h; b.r = Math.max(0, b.r + b.vr * h);
+    if (b.pulse) b.pulse *= Math.pow(0.02, dt);
   });
 }
 function drawOrg(t) {
@@ -751,24 +767,24 @@ const toApp = () => { document.body.classList.add('lit'); };
 async function seqCell(alive) {
   leaveField(); org.calm = 1;
   const n = org.balls.length;
-  // each cell finds its place on the outline, in the order the line runs
-  org.balls.forEach((b, i) => { const [x, y] = outlineAt((i + 0.5) / n); b.tx = x; b.ty = y; b.tz = 0; b.tr = i ? 0.17 : 0.2; });
-  to(org, 3.2, { rot: 0.55 }, (k) => Math.sin(k * Math.PI) * 0.9);
-  await wait(1.3); if (!alive()) return;
-  // they fuse: the sign grows between them, the nucleus dissolves into it
-  to(org, 1.4, { nuc: 0 });
-  await to(org, 1.7, { form: 1 }, out3); if (!alive()) return;
-  org.balls.forEach((b) => { b.tr = 0.06; });
-  if (!(await showWho(alive, 1.8))) return;
-  // it dilates, and you go through the opening
+  // each cell finds its place on the outline, one after another, in the order the line runs
+  org.balls.forEach((b, i) => { const [x, y] = outlineAt((i + 0.5) / n); b.next = [x, y]; b.at = clock + i * 0.09; b.tz = 0; b.tr = i ? 0.17 : 0.2; b.k = 22; });
+  to(org, 4.2, { rot: 0.5 }, (k) => Math.sin(k * Math.PI) * Math.sin(k * Math.PI) * 0.9);
+  await wait(1.2); if (!alive()) return;
+  // they fuse: the sign grows along its line behind them, and the nucleus dissolves into it
+  to(org, 1.6, { nuc: 0 });
+  await to(org, 2.0, { form: 1 }, io); if (!alive()) return;
+  org.balls.forEach((b) => { b.tr = 0.05; });
+  if (!(await showWho(alive, 2.0))) return;
+  // it dilates, and you go through the opening into the light beyond it
   const [hx, hy] = holeOf();
-  to(org, 0.6, { cy: 0.5 });
+  to(org, 0.8, { cy: 0.5 });
   const c0 = [...org.cam];
-  tween(2.6, (k) => { const e = k * k * k; org.cam = [lerp(c0[0], hx * 1.6, io(k)), lerp(c0[1], hy * 1.6, io(k)), lerp(c0[2], 1.2, e)]; });
-  to(org, 2.6, { open: 1, thin: 0.55 }, (k) => k * k);
-  await wait(1.9); if (!alive()) return;
-  await to(org, 0.7, { light: 0.55 }, out3); if (!alive()) return;
-  toApp(); await to(org, 0.9, { light: 0 });
+  tween(2.8, (k) => { org.cam = [lerp(c0[0], hx * 1.6, io(k)), lerp(c0[1], hy * 1.6, io(k)), lerp(c0[2], 1.2, k * k * k)]; }, (k) => k);
+  to(org, 2.8, { open: 1, thin: 0.5 }, (k) => k * k);
+  await wait(2.0); if (!alive()) return;
+  await to(org, 0.8, { light: 0.6 }, out3); if (!alive()) return;
+  toApp(); await to(org, 1.1, { light: 0 }, io);
 }
 // ---- E Ink bloom
 async function seqInk(alive) {
