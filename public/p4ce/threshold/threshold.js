@@ -9,6 +9,7 @@
 // through the opening are real perspective. Particles are drawn on a second canvas with the same camera.
 // Prototype only: nothing is sent anywhere. The real build keeps v18's invitation check (Supabase invitation_check).
 import { INSIGNIA, glyph } from '../v18/js/insignia.js';
+import { CELL, INKS, FROST } from './organic.js';
 
 const $ = (s) => document.querySelector(s);
 const cv = $('#gl'), gl = cv.getContext('webgl2', { antialias: false, premultipliedAlpha: false });
@@ -16,7 +17,8 @@ const fx = $('#fx'), g2 = fx.getContext('2d');
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const SEALS = { '0047RSRV': 'ouroboros', '7K2MQ9DX': 'djed', R4VN81TC: 'scarab', H6PZ3W5L: 'shen' };
 const ORDER = ['ouroboros', 'djed', 'scarab', 'shen'];
-const NAMES = { p: 'page', a: 'cut', b: 'pour', c: 'exposure' };
+const NAMES = { d: 'cell', e: 'ink', f: 'frost', p: 'page', a: 'cut', b: 'pour', c: 'exposure' };
+const ORG = { d: 1, e: 1, f: 1 };                             // the organic directions (organic.js)
 const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
 const lerp = (a, b, k) => a + (b - a) * k;
 const io = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
@@ -285,9 +287,25 @@ if (gl) {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
 }
 
+// the organic programs share the full-screen triangle and the insignia texture
+const OP = {};
+if (gl) {
+  const base = ['uRes', 'uC', 'uT', 'uS', 'uLight', 'uSdf'];
+  const mk = (fs, extra) => {
+    const p = gl.createProgram(); gl.attachShader(p, sh(gl.VERTEX_SHADER, VS)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs)); gl.bindAttribLocation(p, 0, 'p'); gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+    const u = {}; for (const n of [...base, ...extra]) u[n] = gl.getUniformLocation(p, n); return { p, u };
+  };
+  OP.d = mk(CELL, ['uCam', 'uF', 'uForm', 'uOpen', 'uThin', 'uNuc', 'uRot', 'uBall', 'uN']);
+  OP.e = mk(INKS, ['uDrop', 'uNd', 'uGather', 'uThinI', 'uZoom', 'uZc']);
+  OP.f = mk(FROST, ['uBreath', 'uField', 'uKeys', 'uGrow', 'uIce', 'uThaw']);
+}
+const org = { balls: [], form: 0, open: 0, thin: 1, nuc: 1, rot: 0, cam: [0, 0, -4.2], cy: 0.44, light: 0, calm: 0,
+  drops: [], gather: 0, thinI: 1, zoom: 1, zc: [0, 0], breath: [], keys: 0, grow: 0, ice: 0, thaw: 0, lastBreath: 0 };
+
 // ------------------------------------------------------------------------------------------------ state + camera
 const st = {
-  mode: 'p', id: 'ouroboros', phase: 'void', outline: [], anchor: [50, 50],
+  mode: 'd', id: 'ouroboros', phase: 'void', outline: [], anchor: [50, 50],
   reveal: 0, slab: 0, carve: 0, cut: 0, fall: 0, push: 0, la: 2.6, pour: 0, set: 0, scan: 0, flare: 0, open: 0,
   ptr: [0, 0, 0], rips: [], shake: 0,
 };
@@ -323,16 +341,18 @@ function unproject(sx, sy) {
 
 let W = 0, H = 0, dpr = 1, L = { cx: 0, cy: 0, S: 1, door: [0, 0, 1, 1], field: [0, 0] };
 function layout() {
-  dpr = Math.min(devicePixelRatio || 1, 2); W = innerWidth; H = innerHeight;
+  dpr = Math.min(devicePixelRatio || 1, ORG[st.mode] ? 1.25 : 2); W = innerWidth; H = innerHeight;
   cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); fx.width = cv.width; fx.height = cv.height;
   const narrow = W < 700;
   const dh = H * (narrow ? 0.74 : 0.84), dw = Math.min(dh * 0.46, W * 0.82), S = dw * 0.95;
   const cx = W / 2, top = (H - dh) / 2 + (narrow ? H * 0.02 : 0), cy = top + dh * 0.36, u = 100 / S;
   L = { S, cx, cy, door: [50 - dw / 2 * u, 50 - (cy - top) * u, 50 + dw / 2 * u, 50 - (cy - top) * u + dh * u] };
   F = S * D0 / 100;
-  const at = st.mode === 'p' ? [W * 0.5, H * 0.5] : st.mode === 'a' ? (narrow ? [W * 0.5, H * 0.72] : [W * 0.7, H * 0.68]) : st.mode === 'b' ? [W * 0.5, H * 0.72] : [W * 0.5, H * 0.6];
+  L.oc = [W * 0.5, H * 0.44]; L.oS = Math.min(W * 0.72, H * 0.46);
+  const at = ORG[st.mode] ? [W * 0.5, H * (W < 700 ? 0.8 : 0.82)] : st.mode === 'p' ? [W * 0.5, H * 0.5] : st.mode === 'a' ? (narrow ? [W * 0.5, H * 0.72] : [W * 0.7, H * 0.68]) : st.mode === 'b' ? [W * 0.5, H * 0.72] : [W * 0.5, H * 0.6];
   L.field = at; const f = $('#field'); f.style.left = at[0] + 'px'; f.style.top = at[1] + 'px';
   const who = $('#who'); who.style.left = cx + 'px'; who.style.top = (cy + S * 0.42) + 'px';
+  if (ORG[st.mode]) { who.style.top = (L.oc[1] + L.oS * 0.56) + 'px'; }
 }
 addEventListener('resize', layout);
 function setInsignia(id) {
@@ -406,6 +426,8 @@ function streamToOutline(sec, col, size, add_, lift) {
 // ------------------------------------------------------------------------------------------------ drawing + clock
 function draw(t) {
   if (!gl || st.mode === 'p') return;                     // The Page is a blank page: nothing to draw
+  if (ORG[st.mode]) return drawOrg(t);
+  gl.useProgram(prog);
   gl.viewport(0, 0, cv.width, cv.height);
   gl.uniform2f(U.uRes, cv.width, cv.height); gl.uniform1f(U.uT, t); gl.uniform1f(U.uDpr, dpr);
   gl.uniform1f(U.uMode, { p: 0, a: 0, b: 1, c: 2 }[st.mode]);
@@ -437,12 +459,13 @@ function tick(dt) {
   for (const f of every) f(dt);
   st.ptr[2] += (ptrWant - st.ptr[2]) * (1 - Math.pow(0.02, dt));
   st.flare *= Math.pow(0.02, dt); st.shake *= Math.pow(0.004, dt);
-  if ((st.mode === 'a' || st.mode === 'p') && st.phase === 'void') {
+  if ((st.mode === 'a' || st.mode === 'p' || ORG[st.mode]) && st.phase === 'void') {
     const dx = st.ptr[0] - L.field[0], dy = st.ptr[1] - L.field[1], near = Math.max(0, 1 - Math.hypot(dx, dy) / 340) * st.ptr[2];
     const v = Math.max(near, document.activeElement === $('#code') ? 1 : 0, touch ? 0.6 : 0);
     $('#field').style.setProperty('--near', (0.14 + 0.86 * v).toFixed(3)); $('#field').style.setProperty('--nearx', (0.3 + 0.7 * v).toFixed(3));
   }
   stepParts(dt);
+  if (ORG[st.mode]) orgStep(dt);
   solveCamera(clock);
 }
 function frame(now) {
@@ -454,7 +477,7 @@ function frame(now) {
 
 // ------------------------------------------------------------------------------------------------ input
 let touch = false;
-addEventListener('pointermove', (e) => { st.ptr[0] = e.clientX; st.ptr[1] = e.clientY; ptrWant = 1; if (e.pointerType === 'touch') touch = true; });
+addEventListener('pointermove', (e) => { st.ptr[0] = e.clientX; st.ptr[1] = e.clientY; ptrWant = 1; if (e.pointerType === 'touch') touch = true; breathe(e.clientX, e.clientY); });
 document.addEventListener('pointerleave', () => { ptrWant = 0; });
 addEventListener('pointerdown', (e) => { if (e.pointerType === 'touch') touch = true; });
 const code = $('#code'), field = $('#field'), msg = $('#msg');
@@ -469,11 +492,13 @@ let lastLen = 0;
 code.addEventListener('input', () => {
   const c = norm(code.value).slice(0, 8); code.value = fmt(c); field.classList.remove('bad'); msg.textContent = '';
   if (c.length > lastLen) keystroke();
+  else if (c.length < lastLen) unkey();
   lastLen = c.length;
   if (c.length === 8) present(c);
 });
 // each character answers: an ink breath in the mist (A), a drop into the liquid (B), the slit flares (C)
 function keystroke() {
+  if (ORG[st.mode]) return orgKey();
   const pts = charPoints(), [sx, sy] = pts[pts.length - 1] || L.field, P = unproject(sx, sy);
   if (st.mode === 'a') for (let i = 0; i < 14; i++) add({ k: 'dust', x: P[0] + rnd(-1, 1), y: P[1] + rnd(-1, 1), z: -rnd(0, 2), vx: rnd(-6, 6), vy: -rnd(4, 14), vz: -rnd(0, 6), drag: 1.2, life: rnd(0.8, 1.6), size: rnd(0.2, 0.45), col: '#171C1F', a: 0.5 });
   if (st.mode === 'b') { const Q = unproject(sx, sy - 6); add({ k: 'drop', x: Q[0], y: Q[1], z: -90, vz: 220, g: [0, 0, 300], life: 2, size: 0.55, col: '#E9ECE8' }); }
@@ -537,7 +562,7 @@ async function present(c) {
   setInsignia(id); st.phase = 'reveal';
   $('#nm').textContent = INSIGNIA[id].name; $('#mn').textContent = INSIGNIA[id].meaning;
   skipB.classList.add('on');
-  const seq = { p: async () => { leaveField(); await wait(0.6); }, a: seqCut, b: seqPour, c: seqExposure }[st.mode];
+  const seq = { d: seqCell, e: seqInk, f: seqFrost, p: async () => { leaveField(); await wait(0.6); }, a: seqCut, b: seqPour, c: seqExposure }[st.mode];
   if (filmOn()) await seqFilm(alive, seq); else await seq(alive);
   if (!alive()) return;
   every.clear(); skipB.classList.remove('on'); skipping = false;
@@ -646,6 +671,137 @@ async function seqExposure(alive) {
   await go(1.4, 'push', 1, (k) => k * k);
   every.delete(motes);
 }
+// ------------------------------------------------------------------------------------------------ the organic three
+const to = (obj, sec, props, e = io) => { const from = {}; for (const k in props) from[k] = obj[k]; return tween(sec, (k) => { for (const n in props) obj[n] = lerp(from[n], props[n], k); }, e); };
+const toSignU = (x, y) => [(x - L.oc[0]) / (L.oS / 2), -(y - L.oc[1]) / (L.oS / 2)];          // CSS px to sign units
+const outlineAt = (f) => { const O = st.outline, p = O[Math.floor(((f % 1) + 1) % 1 * O.length)]; return [(p[0] - 50) / 50, -(p[1] - 50) / 50]; };
+// the opening to go through: the widest clear point near the middle (the ouroboros' ring), else the thickest part
+function holeOf() {
+  const d = sdfOf(st.id).data; let best = 0, bx = 50, by = 50;
+  for (let y = 0; y < N; y += 4) for (let x = 0; x < N; x += 4) { const u = x * 100 / N, v = y * 100 / N; if (Math.hypot(u - 50, v - 50) > 30) continue; const s = d[y * N + x]; if (s > best) { best = s; bx = u; by = v; } }
+  return best > 4 ? [(bx - 50) / 50, -(by - 50) / 50] : [(st.anchor[0] - 50) / 50, -(st.anchor[1] - 50) / 50];
+}
+function orgReset() {
+  Object.assign(org, { form: 0, open: 0, thin: 1, nuc: 1, rot: 0, cam: [0, 0, -4.2], cy: 0.44, light: 0, calm: 0, gather: 0, thinI: 1, zoom: 1, zc: [0, 0], keys: 0, grow: 0, ice: 0, thaw: 0 });
+  org.balls = [{ x: 0, y: 0, z: 0, r: 0.05, tx: 0, ty: 0, tz: 0, tr: 0.36, ph: 0 }];
+  org.drops = []; org.breath = [];
+}
+function orgKey() {
+  const n = norm(code.value).length;
+  if (st.mode === 'd') {
+    const m = org.balls[0], a = n * 2.39996 + 0.6, rr = rnd(0.56, 0.78);
+    m.tr = Math.max(0.26, 0.36 - n * 0.012);
+    org.balls.push({ x: m.x, y: m.y, z: 0, r: 0.04, tx: Math.cos(a) * rr, ty: Math.sin(a) * rr * 0.78, tz: rnd(-0.25, 0.25), tr: rnd(0.13, 0.19), ph: rnd(0, 9) });
+  }
+  if (st.mode === 'e') {
+    const [fx_, fy_] = toSignU(L.field[0], L.field[1]);
+    const x = fx_ + (n - 4.5) * 0.16 + rnd(-0.05, 0.05);
+    org.drops.push([x * 0.8, fy_ + 0.42 + rnd(-0.05, 0.05), clock, rnd(0.13, 0.18)]);
+  }
+  if (st.mode === 'f') { to(org, 0.5, { keys: n }, out3); }
+}
+function unkey() {
+  if (st.mode === 'd' && org.balls.length > 1) { const b = org.balls[org.balls.length - 1]; b.tx = org.balls[0].x; b.ty = org.balls[0].y; b.tr = 0; setTimeout(() => { if (b.tr === 0) org.balls.splice(org.balls.indexOf(b), 1); }, 700); }
+  if (st.mode === 'e') org.drops.pop();
+  if (st.mode === 'f') to(org, 0.4, { keys: norm(code.value).length });
+}
+function breathe(x, y) {
+  if (st.mode !== 'f' || st.phase !== 'void' || clock - org.lastBreath < 0.07) return;
+  org.lastBreath = clock; org.breath.push([x * dpr, (H - y) * dpr, clock, 70 * dpr]); if (org.breath.length > 10) org.breath.shift();
+}
+function orgStep(dt) {
+  if (st.mode !== 'd') return;
+  const k = 1 - Math.pow(0.05, dt), kr = 1 - Math.pow(0.02, dt), w = 1 - org.calm;
+  const lean = st.phase === 'void' ? [(st.ptr[0] / W - 0.5) * 0.35 * st.ptr[2], -(st.ptr[1] / H - 0.44) * 0.35 * st.ptr[2]] : [0, 0];
+  org.balls.forEach((b, i) => {
+    const wx = Math.sin(clock * 0.55 + b.ph) * 0.07 * w + (i ? 0 : lean[0]), wy = Math.cos(clock * 0.47 + b.ph * 1.3) * 0.06 * w + (i ? 0 : lean[1]), wz = Math.sin(clock * 0.4 + b.ph * 2) * 0.08 * w;
+    b.x += (b.tx + wx - b.x) * k; b.y += (b.ty + wy - b.y) * k; b.z += (b.tz + wz - b.z) * k; b.r += (b.tr * (1 + 0.04 * Math.sin(clock * 1.7 + b.ph) * w) - b.r) * kr;
+  });
+}
+function drawOrg(t) {
+  const P = OP[st.mode]; if (!P) return; const u = P.u;
+  gl.useProgram(P.p); gl.viewport(0, 0, cv.width, cv.height);
+  gl.uniform2f(u.uRes, cv.width, cv.height); gl.uniform1f(u.uT, t); gl.uniform1f(u.uLight, org.light);
+  gl.uniform1f(u.uS, L.oS * dpr);
+  gl.uniform1i(u.uSdf, 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+  if (st.mode === 'd') {
+    gl.uniform2f(u.uC, W * 0.5 * dpr, H * (1 - org.cy) * dpr);
+    gl.uniform3f(u.uCam, ...org.cam); gl.uniform1f(u.uF, 0.95 * Math.min(W, H) * dpr);
+    for (const n of ['form', 'open', 'thin', 'nuc', 'rot']) gl.uniform1f(u['u' + n[0].toUpperCase() + n.slice(1)], org[n]);
+    const b = new Float32Array(48); org.balls.slice(0, 12).forEach((x, i) => b.set([x.x, x.y, x.z, x.r], i * 4));
+    gl.uniform4fv(u.uBall, b); gl.uniform1i(u.uN, Math.min(12, org.balls.length));
+  } else {
+    gl.uniform2f(u.uC, L.oc[0] * dpr, (H - L.oc[1]) * dpr);
+  }
+  if (st.mode === 'e') {
+    const d = new Float32Array(48).fill(-1); org.drops.slice(-12).forEach((x, i) => d.set(x, i * 4));
+    gl.uniform4fv(u.uDrop, d); gl.uniform1i(u.uNd, Math.min(12, org.drops.length));
+    gl.uniform1f(u.uGather, org.gather); gl.uniform1f(u.uThinI, org.thinI); gl.uniform1f(u.uZoom, org.zoom); gl.uniform2f(u.uZc, ...org.zc);
+  }
+  if (st.mode === 'f') {
+    const b = new Float32Array(40).fill(-1); org.breath.forEach((x, i) => b.set(x, i * 4));
+    gl.uniform4fv(u.uBreath, b); gl.uniform2f(u.uField, L.field[0] * dpr, (H - L.field[1]) * dpr);
+    gl.uniform1f(u.uKeys, org.keys); gl.uniform1f(u.uGrow, org.grow); gl.uniform1f(u.uIce, org.ice); gl.uniform1f(u.uThaw, org.thaw);
+  }
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
+}
+const toApp = () => { document.body.classList.add('lit'); };
+
+// ---- D The Cell
+async function seqCell(alive) {
+  leaveField(); org.calm = 1;
+  const n = org.balls.length;
+  // each cell finds its place on the outline, in the order the line runs
+  org.balls.forEach((b, i) => { const [x, y] = outlineAt((i + 0.5) / n); b.tx = x; b.ty = y; b.tz = 0; b.tr = i ? 0.17 : 0.2; });
+  to(org, 3.2, { rot: 0.55 }, (k) => Math.sin(k * Math.PI) * 0.9);
+  await wait(1.3); if (!alive()) return;
+  // they fuse: the sign grows between them, the nucleus dissolves into it
+  to(org, 1.4, { nuc: 0 });
+  await to(org, 1.7, { form: 1 }, out3); if (!alive()) return;
+  org.balls.forEach((b) => { b.tr = 0.06; });
+  if (!(await showWho(alive, 1.8))) return;
+  // it dilates, and you go through the opening
+  const [hx, hy] = holeOf();
+  to(org, 0.6, { cy: 0.5 });
+  const c0 = [...org.cam];
+  tween(2.6, (k) => { const e = k * k * k; org.cam = [lerp(c0[0], hx * 1.6, io(k)), lerp(c0[1], hy * 1.6, io(k)), lerp(c0[2], 1.2, e)]; });
+  to(org, 2.6, { open: 1, thin: 0.55 }, (k) => k * k);
+  await wait(1.9); if (!alive()) return;
+  await to(org, 0.7, { light: 0.55 }, out3); if (!alive()) return;
+  toApp(); await to(org, 0.9, { light: 0 });
+}
+// ---- E Ink bloom
+async function seqInk(alive) {
+  leaveField();
+  // the code's own drop, into the middle: it blooms out through the chalk
+  org.drops.unshift([0, 0.05, clock, 1.25]);
+  await wait(2.4); if (!alive()) return;
+  // the currents calm and the ink settles into the insignia
+  await to(org, 2.6, { gather: 1 }, io); if (!alive()) return;
+  if (!(await showWho(alive, 1.8))) return;
+  // the ink thins to mist and you go into it
+  org.zc = holeOf();
+  to(org, 2.6, { zoom: 9 }, (k) => k * k * k);
+  await to(org, 2.2, { thinI: 0 }, (k) => k * k); if (!alive()) return;
+  await to(org, 0.6, { light: 0.6 }); if (!alive()) return;
+  toApp(); await to(org, 0.9, { light: 0 });
+}
+// ---- F Frost
+async function seqFrost(alive) {
+  leaveField();
+  org.breath = [];
+  // the glass crystallises out from where the code was written
+  await to(org, 2.4, { grow: 1 }, (k) => k * (2 - k)); if (!alive()) return;
+  // the frost gathers into the insignia as thick ice
+  await to(org, 1.4, { ice: 1 }, out3); if (!alive()) return;
+  if (!(await showWho(alive, 1.8))) return;
+  // it thaws from inside, and light comes through
+  await to(org, 2.6, { thaw: 1 }, (k) => k * k); if (!alive()) return;
+  await to(org, 0.8, { light: 0.85 }, out3); if (!alive()) return;
+  toApp(); await to(org, 1.0, { light: 0 }, io);
+  org.grow = 0; org.ice = 0; org.thaw = 0;
+}
+
 // ------------------------------------------------------------------------------------------------ the application
 // One question at a time. Department, role, website, a reference and the rest wait until after approval; the
 // institution is guessed from the email's domain; one statement replaces five tick boxes.
@@ -704,21 +860,21 @@ function reset() {
   filmV.pause(); filmV.classList.remove('on', 'out'); document.body.classList.remove('filmed');
   $('#app').classList.remove('on'); $('#app').innerHTML = ''; $('#who').classList.remove('on'); skipB.classList.remove('on');
   field.classList.remove('gone', 'bad'); code.value = ''; code.style.color = ''; msg.textContent = ''; lastLen = 0;
-  const faint = st.mode === 'a' || st.mode === 'p'; field.style.setProperty('--near', faint ? '.14' : '.5'); field.style.setProperty('--nearx', faint ? '.3' : '1');
-  setInsignia(st.id || 'ouroboros'); layout(); solveCamera(clock);
+  const faint = st.mode === 'a' || st.mode === 'p' || ORG[st.mode]; field.style.setProperty('--near', faint ? '.14' : '.5'); field.style.setProperty('--nearx', faint ? '.3' : '1');
+  setInsignia(st.id || 'ouroboros'); layout(); solveCamera(clock); orgReset();
   preloadFilm();
   if (!touch) setTimeout(() => code.focus({ preventScroll: true }), 50);
 }
 document.querySelectorAll('[data-d]').forEach((b) => b.addEventListener('click', () => {
   st.mode = b.dataset.d; document.querySelectorAll('[data-d]').forEach((x) => x.setAttribute('aria-pressed', x === b));
-  history.replaceState(null, '', location.pathname + location.search.replace(/[?&]d=[pabc]/, '') + '#' + NAMES[st.mode]); reset();
+  history.replaceState(null, '', location.pathname + location.search.replace(/[?&]d=[defpabc]/, '') + '#' + NAMES[st.mode]); reset();
 }));
 $('#replay').addEventListener('click', reset);
 $('#signin').addEventListener('click', (e) => { e.preventDefault(); msg.textContent = 'Members sign in with their email and password (prototype: not wired here).'; });
 
 const q = new URLSearchParams(location.search);
 const fromHash = Object.keys(NAMES).find((k) => '#' + NAMES[k] === location.hash);
-if (fromHash || /^[pabc]$/.test(q.get('d') || '')) { st.mode = fromHash || q.get('d'); document.querySelectorAll('[data-d]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.d === st.mode)); }
+if (fromHash || /^[defpabc]$/.test(q.get('d') || '')) { st.mode = fromHash || q.get('d'); document.querySelectorAll('[data-d]').forEach((x) => x.setAttribute('aria-pressed', x.dataset.d === st.mode)); }
 if (!gl) document.body.insertAdjacentHTML('beforeend', '<p style="position:fixed;top:50px;left:18px;font-size:13px">This preview needs WebGL 2.</p>');
 reset();
 requestAnimationFrame((t) => { last = t; frame(t); });

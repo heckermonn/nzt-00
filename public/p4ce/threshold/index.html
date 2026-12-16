@@ -40,6 +40,7 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 .dirs button { padding: 8px 10px; color: var(--dim); border-bottom: 1px solid transparent; }
 .dirs button[aria-pressed=true] { color: var(--fg); border-bottom-color: var(--orange); }
 .dirs .rp { margin-left: 10px; }
+@media (max-width: 700px) { .dirs { left: 56px; overflow-x: auto; white-space: nowrap; scrollbar-width: none; } .dirs button { flex: none; } }
 .mark { position: fixed; top: 16px; left: 18px; font: 700 13px/1 var(--sans); letter-spacing: .14em; color: var(--fg); opacity: .5; z-index: 5; }
 
 /* the one cue: a hairline you can write on */
@@ -96,7 +97,10 @@ button { font: inherit; color: inherit; background: none; border: 0; cursor: poi
 <div class="ui">
   <span class="mark" aria-hidden="true">PR6</span>
   <div class="dirs" role="group" aria-label="Direction (prototype)">
-    <button type="button" data-d="p" aria-pressed="true">The Page</button>
+    <button type="button" data-d="d" aria-pressed="true">D · Cell</button>
+    <button type="button" data-d="e" aria-pressed="false">E · Ink</button>
+    <button type="button" data-d="f" aria-pressed="false">F · Frost</button>
+    <button type="button" data-d="p" aria-pressed="false">Page</button>
     <button type="button" data-d="a" aria-pressed="false">A · Cut</button>
     <button type="button" data-d="b" aria-pressed="false">B · Pour</button>
     <button type="button" data-d="c" aria-pressed="false">C · Exposure</button>
