@@ -12,6 +12,7 @@ import { ALL, SERIES, DISPATCHES, statusOf } from './catalog.js';
 import { ORDER_STATE, DESC } from './institution.js';
 import * as OUT from './outside.js';
 import * as THR from './threshold.js';
+import { space } from './whitespace.js';
 import * as IN from './inside.js';
 import { passage } from './film.js';
 import { txMode, txChip, EASE } from './tx.js';
@@ -221,9 +222,11 @@ async function route() {
   view.style.transition = app.motion() ? `opacity ${X.fadeOut}s` : 'none';
   view.classList.add('leaving'); view.style.opacity = 0;
   let res = null;
+  space.begin();
   try { res = await r.v(app, args); } catch (e) { console.error(e); view.innerHTML = `<div class="page"><h1 class="title">Something went wrong on this page.</h1><p class="lead">Nothing was lost. <a href="#/support">Contact support</a> or go <a href="${m ? '#/atrium' : '#/'}">back to the start</a>.</p></div>`; }
   if (my !== epoch) return;
   cur = res || {};
+  space.end();                                       // the white space stays only under pages that asked for it
   document.title = (cur.title ? cur.title + ' · ' : '') + 'PR6';
   // the store header says which part of the store this is; the account pages share one row of links
   const part = { formulary: 'shop', record: 'shop', dispatches: 'dispatches', support: 'support', ...Object.fromEntries(ACCOUNT.map(([h]) => [h.slice(2).split('/')[0], 'account'])) }[name] || '';

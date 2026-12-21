@@ -6,6 +6,7 @@ import { glyph } from './insignia.js';
 import { store, fmtCode, fmtId } from './store.js';
 import { DESC, RIGHTS } from './institution.js';
 import { $, $$, esc, ease, lerpView, fmtDate, fmtTime, field, setErr } from './ui.js';
+import { space } from './whitespace.js';
 
 export function resume(inv) {
   if (!inv) return '#/';
@@ -401,6 +402,7 @@ export async function status(app) {
   if (a.status === 'approved') { app.go('#/offer'); return null; }
   app.amb('none');
   await app.scene({ layout: 'off', theme: 'inside' }); if (!ok()) return null;
+  space.show(inv.symbol);
   const declined = a.status === 'declined';
   const live = store.remote, signed = live && await store.signedIn();
   if (!ok()) return null;
@@ -481,9 +483,10 @@ export async function offer(app) {
   const inv = store.invitation(), a = store.application(), ok = app.live(), view = app.view;
   if (!a || inv.state !== 'approved') { app.go(resume(inv)); return null; }
   const W3 = app.world, side = inv.doorSide || 'L';
-  if (!W3) {
+  if (true) {                                      // the offer is made in the white space, before the visitor's own door (the alley version below is no longer used)
     app.amb('none');
-    await doorPane(app, inv); if (!ok()) return null;         // the door the invitation opened; the card itself stays in the hand
+    await app.scene({ layout: 'off', theme: 'inside' }); if (!ok()) return null;
+    space.show(inv.symbol);
     view.innerHTML = `<div class="page">
     <header><h1 class="title">You have been offered a place.</h1>
       <p class="lead">Generation I, The First Record. Two hundred places, never refilled. This offer is open until ${fmtDate(a.offerUntil)}.</p></header>
@@ -567,11 +570,9 @@ export async function offer(app) {
 export async function signIn(app) {
   const ok = app.live(), view = app.view;
   if (store.member() && !store.recovering) { app.go('#/atrium'); return null; }
-  app.amb('city');
-  if (app.world) app.world.setDoors({ L: 'shen', R: 'ouroboros' });
-  await app.scene({ layout: 'full', theme: 'outside', shot: 'front', frame: 'wide', tiles: ['medL_shen', 'medR_ouroboros'], view: frontView(app), dur: 1.4, setup: (S) => { alleyLight(S); S.expo = 0.5; S.vig = 0.9; S.rain = 0.7; } });
-  if (!ok()) return null;
-  scrim(1);
+  app.amb('none');
+  await app.scene({ layout: 'off', theme: 'inside' }); if (!ok()) return null;
+  space.show(store.invitation() ? store.invitation().symbol : null);
   if (store.recovering) {
     // arrived from a password-reset email: choose the new password here
     view.innerHTML = `<section class="front"><h1>Choose a new password.</h1>
@@ -584,7 +585,7 @@ export async function signIn(app) {
       if (!r.ok) return setErr(view, 'npass', r.message);
       app.go(r.member ? '#/atrium' : r.applicant ? resume(store.invitation()) : '#/');
     });
-    return { title: 'New password', tick: (t, dt, mo) => { app.lamp('tube', mo ? flicker(t) : 1); app.soundTick(t); }, leave: () => scrim(0) };
+    return { title: 'New password' };
   }
   view.innerHTML = `<section class="front">
     <h1>Welcome back.</h1>
@@ -615,5 +616,5 @@ export async function signIn(app) {
       return;
     }
     $('#msg', view).textContent = 'In the live service a recovery link goes to your verified email. The metal card is never needed to recover an account. In this prototype, use Reset in the prototype controls.'; });
-  return { title: 'Sign in', tick: (t, dt, mo) => { app.lamp('tube', mo ? flicker(t) : 1); app.soundTick(t); }, leave: () => scrim(0) };
+  return { title: 'Sign in' };
 }

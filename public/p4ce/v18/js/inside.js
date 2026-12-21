@@ -2,6 +2,7 @@
 // Nominations (A14), Orders and Support (A15), with Dispatches, Account and Library.
 // Rooms with something to look at get a picture beside the page; services (orders, support, account) are plain,
 // fast pages. No task here needs the picture, a pointer, or motion.
+import { space } from './whitespace.js';
 import { INSIGNIA, glyph } from './insignia.js';
 import { store, fmtId } from './store.js';
 import { GENERATIONS, RIGHTS, TOKENS, STANDINGS, CARD, ORDER_STATE, ORDER_NOTE } from './institution.js';
@@ -855,7 +856,8 @@ export async function nominations(app) {
 const SUPPORT_TOPICS = [['order', 'An order or delivery'], ['account', 'Sign-in and account recovery'], ['invitation', 'An invitation or application'], ['card', 'My card'], ['privacy', 'Privacy and my data'], ['safety', 'A safety concern or a complaint'], ['referral', 'Speaking with a professional'], ['other', 'Something else']];
 export async function support(app) {
   const m = store.member(), ok = app.live(), view = app.view, q = hashQuery(), a = store.application();
-  await plain(app, m ? 'inside' : 'outside'); if (!ok()) return null;
+  await plain(app, 'inside'); if (!ok()) return null;
+  if (!m) space.show(store.invitation() ? store.invitation().symbol : null);   // visitors ask from the white space
   const draw = (sent) => {
     view.innerHTML = `<div class="page">${m ? '' : `<a class="back" href="${store.invitation() ? '#/' : '#/'}">Back</a>`}
       <header><h1 class="title">Support</h1><p class="lead">People answer these. The target for a first reply is two business days.</p></header>

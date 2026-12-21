@@ -67,7 +67,7 @@ export async function passage(app, args) {
   const side = app.doorSide(), other = side === 'L' ? 'R' : 'L';
   if (!store.invitation()) W.setDoors({ [side]: m.lineage, [other]: m.lineage === 'shen' ? 'ouroboros' : 'shen' });
   document.body.classList.add('film'); app.chrome();
-  view.innerHTML = `<div id="film"><h1 class="sr">The passage: one walk behind a living drop of light that gathers itself into nine signs of what people worked out, and last into your own. You can pause it or skip it.</h1>
+  view.innerHTML = `<div class="film-veil" id="veil" aria-hidden="true"></div><div id="film"><h1 class="sr">The passage: one walk behind a living drop of light that gathers itself into nine signs of what people worked out, and last into your own. You can pause it or skip it.</h1>
     <div class="film-cap swap" aria-live="polite"><h2 id="fc-t"></h2><p id="fc-l"></p></div>
     <div class="film-rule" aria-hidden="true">${CHAPTERS.map(() => '<i></i>').join('')}<span id="fc-n"></span></div>
     <div class="film-ctl"><button class="btn ghost" type="button" id="pause" aria-pressed="false">Pause</button><button class="btn ghost" type="button" id="skip">${again ? 'Close' : 'Skip the film'}</button></div></div>`;
@@ -98,6 +98,7 @@ export async function passage(app, args) {
   const P3 = A.p.clone(), T3 = A.t.clone(), base = A.p.clone(), dirB = A.p.clone(), dirE = A.p.clone(), cp = A.p.clone();
   const D = W.doors[side];
   let time = 0, rate = 1, want = 1, paused = false, seek = null, shown = -9, done = false, day = false, capT = 0, life = 0;
+  const veil = $('#veil', view);
   const capEl = $('.film-cap', view), ticks = [...view.querySelectorAll('.film-rule i')];
   const caption = (i) => {
     const t = i < 0 ? '' : i < N ? CHAPTERS[i].t : '', l = i < 0 ? '' : i < N ? CHAPTERS[i].l : i === N ? 'None of it was one person. All of it was people.' : 'Your life was never meant to fit inside one version of yourself.';
@@ -133,6 +134,7 @@ export async function passage(app, args) {
   const set = (t) => {
     // the walker
     const y = camY(t), kz = smooth(B[6].y, yZ, y), kin = smooth(0, 2.2, t);
+    veil.style.opacity = (1 - smooth(-1.4, 0.8, y)).toFixed(3);              // out of the white space and straight into the passage
     const p = V([camX(y), y, lerp(1.62, 1.7, smooth(yA, yZ, y)) + 0.22 * Math.sin(Math.PI * clamp(y / yZ)) ** 2]);
     const ah = [0, y + 30, 1.84 + 0.02 * Math.max(0, y)], tb = [0, 1, 2].map((k) => lerp(lerp(tA[k], ah[k], kin), tZ[k], kz));
     base.copy(V(tb)); P3.copy(p);
