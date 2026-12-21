@@ -40,20 +40,20 @@ function createPicture(host) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, N, N, 0, gl.RED, gl.FLOAT, new Float32Array(N * N).fill(50));
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   let W = 0, H = 0, dpr = 1, q = 1, slow = 0;
-  const resize = () => { W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 1.5) * q; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); };
+  const resize = () => { W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2) * q; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); };
   resize();
   return {
     resize,
     sign(id) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, N, N, 0, gl.RED, gl.FLOAT, sdfOf(id)); },
-    // the picture keeps its frame rate on slow devices by drawing fewer pixels
-    pace(dt) { if (dt > 1 / 40) slow++; else slow = Math.max(0, slow - 1); if (slow > 20 && q > 0.5) { q *= 0.85; slow = 0; resize(); } },
+    // full Retina sharpness; only a device that keeps missing frames gives up a little resolution, never below 0.7
+    pace(dt) { if (dt > 1 / 40) slow++; else slow = Math.max(0, slow - 1); if (slow > 24 && q > 0.72) { q = Math.max(0.7, q * 0.9); slow = 0; resize(); } },
     draw(t, s) {
       gl.viewport(0, 0, cv.width, cv.height); gl.useProgram(p);
       gl.uniform2f(u.uRes, cv.width, cv.height); gl.uniform2f(u.uC, cv.width / 2, cv.height / 2); gl.uniform1f(u.uT, t);
       gl.uniform1i(u.uSdf, 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
       const k = s.shake, c = s.cam;
       gl.uniform3f(u.uCam, c[0] + Math.sin(t * 83) * 0.02 * k, c[1] + Math.cos(t * 71) * 0.02 * k, c[2]);
-      gl.uniform1f(u.uF, 0.95 * Math.min(W, H) * dpr);
+      gl.uniform1f(u.uF, 0.95 * Math.min(W * 1.25, H) * dpr);
       for (const [n, v] of [['uLight', s.light], ['uYaw', s.yaw], ['uDim', s.dim], ['uScan', s.scan], ['uGhost', s.ghost], ['uIron', s.iron], ['uLift', s.lift], ['uHeat', s.heat], ['uBrand', s.brand], ['uBurn', s.burn], ['uSmoke', s.smoke], ['uFlash', s.flash], ['uWave', s.wave], ['uEmber', s.ember], ['uLeak', s.leak], ['uOpenA', s.open], ['uIronA', s.ironA], ['uRays', s.rays]]) gl.uniform1f(u[n], v);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },

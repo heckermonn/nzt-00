@@ -43,146 +43,238 @@ uniform sampler2D uSdf;
 uniform vec3 uCam; uniform float uF, uYaw, uDim, uScan, uGhost, uIron, uLift, uHeat, uBrand, uBurn, uSmoke, uFlash, uWave, uEmber, uLeak, uOpenA, uIronA, uRays;
 out vec4 o;
 const vec3 CHALK = vec3(.949, .953, .937), MIST = vec3(.792, .835, .855), INK = vec3(.09, .11, .122), SKY = vec3(.647, .78, .859);
-const vec3 DH = vec3(.5, 1.1, .045);
+// the door and its frame, in metres: the door stands on the floor at y = -1.1, its face toward you at z = -DH.z
+const vec3 DH = vec3(.496, 1.096, .038);
+const float FLOOR = -1.1, JW = .07, FZ = .06;
 const vec2 SC = vec2(0., .2); const float SS = .34;
-const vec3 LK = normalize(vec3(-.5, .6, -.65));
+const vec3 LK = normalize(vec3(-.55, .72, -.62));
 float h21(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 float n2(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3. - 2. * f);
   return mix(mix(h21(i), h21(i + vec2(1, 0)), f.x), mix(h21(i + vec2(0, 1)), h21(i + vec2(1, 1)), f.x), f.y); }
 float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a * n2(p); p = mat2(1.6, 1.2, -1.2, 1.6) * p; a *= .5; } return s; }
 float sig(vec2 q) { float d = texture(uSdf, vec2(q.x, -q.y) * .5 + .5).r / 50.; return d + length(max(abs(q) - 1., 0.)); }
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
-// door space: the door turns on its left edge, away from you
-vec3 toL(vec3 p) { p.x += DH.x; p.z += DH.z; p.xz = rot(uOpenA) * p.xz; p.x -= DH.x; p.z -= DH.z; return p; }
-vec3 dirL(vec3 d) { d.xz = rot(uOpenA) * d.xz; return d; }
-bool slab(vec3 ro, vec3 rd, out float t, out vec3 n) {
-  vec3 m = 1. / rd, k = abs(m) * DH, a = -m * ro - k, b = -m * ro + k;
-  float tn = max(max(a.x, a.y), a.z), tf = min(min(b.x, b.y), b.z);
-  if (tn > tf || tf < 0.) return false;
-  t = tn; n = -sign(rd) * step(a.yzx, a.xyz) * step(a.zxy, a.xyz); return true;
-}
+float box(vec3 p, vec3 b, float r) { vec3 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r; }
 float keyOf(vec2 q) { return fract(atan(-q.y, q.x) / 6.2831853 + .75); }
 float sweep(vec2 q, float f) { float l = clamp((f * 1.35 - keyOf(q)) / .35, 0., 1.); return l * l * (3. - 2. * l); }
+// door space: it turns on its left edge, at the back, away from you
+vec3 toL(vec3 p) { p.x += DH.x; p.z -= DH.z; p.xz = rot(uOpenA) * p.xz; p.x -= DH.x; p.z += DH.z; return p; }
+float scanH() { return FLOOR + uScan * 2.45; }
+// the scene: frame, door (with the brand cut into its face), and the iron in the air. id: 1 frame, 2 door, 3 iron
+float frameD(vec3 p) {
+  vec3 c = vec3(0., (FLOOR + DH.y + JW + FLOOR) * .5 + (DH.y + JW - (-FLOOR)) * 0., 0.);
+  float outer = box(p - vec3(0., .5 * (DH.y + JW + FLOOR), 0.), vec3(DH.x + JW, .5 * (DH.y + JW - FLOOR), FZ), .008);
+  float inner = box(p - vec3(0., -.2, 0.), vec3(DH.x + .004, DH.y + .204, 1.), .0);
+  return max(outer, -inner);
+}
+float doorD(vec3 p) {
+  vec3 l = toL(p);
+  float d = box(l, DH, .007);
+  if (uBrand > 0. && l.z < -DH.z + .03) {
+    vec2 q = (l.xy - SC) / SS;
+    if (abs(q.x) < 1.15 && abs(q.y) < 1.15) {
+      float g = max(sig(q) * SS * .9, abs(l.z + DH.z) - .011 * uBrand);       // the brand, cut about a centimetre deep
+      d = max(d, -g + .0015);
+    }
+  }
+  return d;
+}
+float ironD(vec3 p) {
+  if (uIronA < .01) return 1e3;
+  float zc = -DH.z - uLift - .028;
+  vec2 q = (p.xy - SC) / SS;
+  float s = (sig(q) + (1. - sweep(q, uIron)) * .3) * SS * .92;
+  return max(s, abs(p.z - zc) - .024) - .0035;
+}
+float map(vec3 p, out float id) {
+  float f = frameD(p), d = doorD(p), i = ironD(p);
+  id = 1.; float m = f;
+  if (d < m) { m = d; id = 2.; }
+  if (i < m) { m = i; id = 3.; }
+  return m;
+}
+float mapS(vec3 p) { float id; return map(p, id); }
+vec3 nrm(vec3 p) { vec2 e = vec2(.0007, -.0007);
+  return normalize(e.xyy * mapS(p + e.xyy) + e.yyx * mapS(p + e.yyx) + e.yxy * mapS(p + e.yxy) + e.xxx * mapS(p + e.xxx)); }
+// march inside the scene's bounds; hits above the scan line are not there yet
+bool bounds(vec3 ro, vec3 rd, out float t0, out float t1) {
+  vec3 c = vec3(0., .05, .45), b = vec3(1.25, 1.35, 1.25), m = 1. / rd, k = abs(m) * b, a = -m * (ro - c) - k, bb = -m * (ro - c) + k;
+  t0 = max(max(a.x, a.y), a.z); t1 = min(min(bb.x, bb.y), bb.z); return t1 > max(t0, 0.);
+}
+bool march(vec3 ro, vec3 rd, int N, out float t, out float id) {
+  float t0, t1; id = 0.; t = 1e9;
+  if (!bounds(ro, rd, t0, t1)) return false;
+  float s = max(t0, 0.);
+  for (int i = 0; i < 110; i++) {
+    if (i >= N) break;
+    vec3 p = ro + rd * s; float d = map(p, id);
+    if (d < .0004 * (1. + s)) {
+      if (id < 2.5 && p.y > scanH()) { s += .01; continue; }
+      t = s; return true;
+    }
+    s += d * .9; if (s > t1) break;
+  }
+  return false;
+}
+float shadow(vec3 p, vec3 l) {
+  float r = 1., ri = 1., s = .01;
+  for (int i = 0; i < 22; i++) { float id; float d = map(p + l * s, id); if (id < 2.5 && (p + l * s).y > scanH()) d = max(d, .05);
+    if (id > 2.5) ri = min(ri, 5. * d / s); else r = min(r, 9. * d / s);
+    s += clamp(d, .01, .2); if (r < .01 || s > 3.) break; }
+  // the iron only dims what is behind it a little: a soft hand, not a blot
+  return clamp(min(r, mix(1., ri, .4)), 0., 1.);
+}
+float ao(vec3 p, vec3 n) { float a = 0., w = 1.; for (int i = 1; i <= 4; i++) { float h = .012 * float(i * i); a += w * (h - mapS(p + n * h)); w *= .6; } return clamp(1. - a * 6., 0., 1.); }
+// a soft studio all round: what the lacquer and the floor reflect
+vec3 studio(vec3 r) {
+  vec3 c = mix(mix(MIST * .82, CHALK, smoothstep(-.3, .3, r.y)), vec3(1.02), smoothstep(.3, .95, r.y));
+  c += .5 * smoothstep(.93, .99, dot(r, LK)) + .25 * smoothstep(.02, 0., abs(r.x + .8)) * step(0., r.y);
+  return mix(c, c * vec3(.86, .89, .92), uDim * .6);
+}
 vec3 RO, RD;
 vec2 proj(vec3 p) { vec3 c = p - RO; c.xz = rot(-uYaw) * c.xz; return uC + uF * c.xy / max(c.z, .05); }
+vec3 room(vec2 uv) {
+  vec2 vq = (uv - .5) * vec2(uRes.x / uRes.y, 1.);
+  return mix(CHALK, mix(MIST * .93, vec3(.7, .74, .76), smoothstep(.2, 1.1, length(vq))), uDim) + (fbm(uv * 2.2 + uT * .01) - .5) * .012;
+}
+float openK() { return smoothstep(.0, .7, uOpenA - .05); }
+// what is seen through the doorway: the room, and once the door opens, light
+vec3 beyond(vec3 ro, vec3 rd, vec3 bg) {
+  float tz = -ro.z / rd.z; if (tz < 0.) return bg;
+  vec3 zp = ro + rd * tz;
+  float inside = step(abs(zp.x), DH.x) * step(FLOOR, zp.y) * step(zp.y, DH.y);
+  return mix(bg, vec3(1.08, 1.06, 1.02), inside * openK());
+}
+vec3 shade(vec3 p, vec3 rd, float id, out vec3 n) {
+  n = nrm(p);
+  vec3 l = toL(p);
+  float sh = shadow(p + n * .002, LK), a = ao(p, n);
+  float dif = max(dot(n, LK), 0.) * sh, amb = .55 + .45 * n.y;
+  float fr = .04 + .96 * pow(1. - max(dot(n, -rd), 0.), 5.);
+  vec3 r = reflect(rd, n);
+  vec3 col;
+  if (id > 2.5) {
+    // the iron: forged dark steel, glowing as it heats, hottest along its edges
+    vec2 q = (p.xy - SC) / SS; float s = sig(q);
+    vec3 alb = INK * 1.1 + .03 * fbm(q * 30.);
+    col = alb * (.35 * amb + 1.1 * dif) + studio(r) * mix(.12, .7, fr) * a;
+    vec3 hc = mix(vec3(.9, .2, .03), vec3(1.05, .92, .74), uHeat * uHeat);
+    col = mix(col, hc * (1.2 + .6 * uHeat), uHeat * (.35 + .65 * smoothstep(-.06, 0., s)));
+    return col;
+  }
+  // white lacquer: soft diffuse, a clear coat that takes the studio at grazing angles
+  vec3 alb = id < 1.5 ? vec3(.9, .91, .91) : vec3(.95, .955, .95);
+  float fill = max(dot(n, normalize(vec3(.5, .25, -1.))), 0.);
+  col = alb * (.5 * amb * a + .78 * dif + .22 * fill * a) + studio(r) * fr * .55 * a + .5 * pow(max(dot(r, LK), 0.), 90.) * sh;
+  if (id > 1.5 && uBrand > 0.) {
+    vec2 q = (l.xy - SC) / SS; float s = sig(q);
+    float g = smoothstep(.006, -.006, s) * uBrand * step(l.z, -DH.z + .02);
+    float scorch = smoothstep(.12, 0., s) * (1. - g) * uBrand * step(l.z, -DH.z + .002);
+    col = mix(col, col * vec3(.82, .78, .74), scorch * .55 * (.6 + .4 * fbm(q * 9.)));
+    col = mix(col, mix(INK * 1.2, vec3(.2, .15, .12), .45) * (.75 + .5 * fbm(q * 16.)) * (.6 + .4 * dif + .2), g * .95);
+    vec3 hot = mix(vec3(1., .32, .05), vec3(1., .86, .6), uBurn * uBurn);
+    col += hot * uBurn * (g * 1.6 + scorch * .3 * uBurn);
+    col += vec3(1., .98, .95) * uLeak * (g * 1.5 + .5 * smoothstep(.14, 0., s) * (1. - g) * step(l.z, -DH.z + .002));
+  }
+  return col;
+}
 void main() {
   vec2 fc = gl_FragCoord.xy, uv = fc / uRes;
   vec3 rd = normalize(vec3((fc - uC) / uF, 1.)), ro = uCam;
   ro.xz = rot(uYaw) * ro.xz; rd.xz = rot(uYaw) * rd.xz; RO = ro; RD = rd;
-  float open = smoothstep(.0, .7, uOpenA - .05);
-  // the void: white; once the door is coming the room goes down to a cool grey, so light can be seen
-  vec2 vq = (uv - .5) * vec2(uRes.x / uRes.y, 1.);
-  vec3 room = mix(CHALK, mix(MIST * .93, vec3(.7, .74, .76), smoothstep(.2, 1.1, length(vq))), uDim);
-  vec3 col = room + (fbm(uv * 2.2 + uT * .01) - .5) * .014;
-  // the floor exists only as the shadow of what stands on it
-  if (rd.y < 0.) {
-    vec3 fp = ro + rd * ((-DH.y - ro.y) / rd.y);
-    vec3 lp = toL(fp); vec2 bq = abs(lp.xz) - DH.xz; float bd = length(max(bq, 0.)) + min(max(bq.x, bq.y), 0.);
-    float ao = exp(-max(bd, 0.) * 9.) * .22 + exp(-max(bd, 0.) * 2.2) * .07;
-    float cst = smoothstep(.9, 0., length((fp.xz - vec2(.35, .7)) * vec2(1., .55)));
-    col *= 1. - max(uScan, uGhost) * (ao + cst * .06 * uScan);
-    // the scan's light on the floor, the strike's ring running out across it, the doorway's light pooling
+  float open = openK();
+  vec3 bg = room(uv);
+  vec3 col = bg;
+  float t, id; bool hit = march(ro, rd, 110, t, id);
+  float tf = rd.y < 0. ? (FLOOR - ro.y) / rd.y : 1e9;
+  if (hit && t < tf) {
+    vec3 n; col = shade(ro + rd * t, rd, id, n);
+  } else if (tf < 1e8) {
+    // the floor: satin, a soft reflection of the door, its shadow and the light that comes under it
+    vec3 fp = ro + rd * tf;
+    vec3 fl = bg * mix(1., .93, uDim);
+    float sh = mix(1., shadow(fp + vec3(0., .001, 0.), LK), max(uScan, uGhost));
+    float bd = min(frameD(fp + vec3(0., .02, 0.)), doorD(fp + vec3(0., .02, 0.)));
+    float cont = exp(-max(bd, 0.) * 22.) * .3 + exp(-max(bd, 0.) * 4.) * .08;
+    fl *= (1. - cont * max(uScan, uGhost)) * (.82 + .18 * sh);
+    // a ghost of the shadow, before anything stands there
+    vec2 gq = abs(fp.xz) - vec2(.56, .06); float gd = length(max(gq, 0.));
+    fl *= 1. - uGhost * (1. - uScan) * (exp(-gd * 14.) * .3);
+    vec3 rr = reflect(rd, vec3(0., 1., 0.)); rr.xz += (vec2(n2(fp.xz * 40.), n2(fp.xz * 40. + 7.)) - .5) * .012;
+    float rt, rid; vec3 rc = beyond(fp, rr, studio(rr) * .95);
+    if (march(fp + vec3(0., .001, 0.), rr, 56, rt, rid)) { vec3 rn; rc = shade(fp + rr * rt, rr, rid, rn); }
+    float fres = .08 + .5 * pow(1. - max(-rd.y, 0.), 4.);
+    fl = mix(fl, rc, fres * mix(.55, .8, uDim));
+    // the strike's ring across the floor, the doorway's light, the leak under the door
     float r = length(fp.xz);
-    col *= 1. - .22 * exp(-pow((r - uWave * 5.) * 5., 2.)) * (1. - uWave) * step(.001, uWave);
-    col += vec3(.75, .9, 1.) * .3 * exp(-length(fp.xz) * 2.5) * smoothstep(0., .1, uScan) * (1. - smoothstep(.9, 1., uScan));
-    col += open * .55 * smoothstep(1.2, 0., length((fp.xz - vec2(0., -.45)) * vec2(1.2, .8))) * step(fp.z, 0.);
-    col += uLeak * .12 * smoothstep(.5, 0., length((fp.xz - vec2(0., -.1)) * vec2(1., 2.)));
+    fl *= 1. - .25 * exp(-pow((r - uWave * 5.) * 5., 2.)) * (1. - uWave) * step(.001, uWave);
+    fl += vec3(.75, .9, 1.) * .3 * exp(-abs(fp.z) * 6.) * exp(-abs(fp.x) * 2.) * smoothstep(0., .1, uScan) * (1. - smoothstep(.9, 1., uScan));
+    fl += open * .6 * smoothstep(1.4, 0., length((fp.xz - vec2(0., -.5)) * vec2(1.1, .75))) * step(fp.z, .02);
+    fl += uLeak * .2 * smoothstep(.35, 0., length((fp.xz - vec2(0., -.06)) * vec2(.9, 3.)));
+    col = mix(fl, bg, smoothstep(14., 40., tf));
   }
-  // the doorway behind the door: light, and light leaking round the door's edges before it opens
-  float tz = (-ro.z) / rd.z; vec3 zp = ro + rd * tz;
-  float frame = step(abs(zp.x), DH.x) * step(abs(zp.y), DH.y) * step(0., tz);
-  float outside = length(max(abs(zp.xy) - DH.xy, 0.));
-  col = mix(col, vec3(1.08, 1.06, 1.02), frame * open);
-  col += (open * .35 + uLeak * .25) * exp(-outside * 6.) * step(0., tz) * (1. - frame * open);
-  // the door
-  vec3 rl = toL(ro), dl = dirL(rd); float t = 1e9; vec3 n;
-  bool hit = slab(rl, dl, t, n);
-  if (hit) {
-    vec3 p = rl + dl * t;
-    // it is built by a line of light rising from the floor; above the line only its edges, like a drawing
-    float hs = -DH.y + uScan * (2. * DH.y + .2) + (n2(p.xz * 20. + p.y) - .5) * .015;
-    float below = smoothstep(.004, -.004, p.y - hs);
-    vec3 ap = abs(p);
-    vec3 e3 = DH - ap + abs(n) * 9.; float ed = min(e3.x, min(e3.y, e3.z));
-    float px = 1.2 * t / uF;
-    float wire = smoothstep(px * 1.5, 0., ed) * smoothstep(0., .02, uScan) * (1. - below);
-    float band = exp(-pow((p.y - hs) * 38., 2.)) * step(.001, uScan) * (1. - smoothstep(.92, 1., uScan));
-    vec3 nn = n;
-    float face = step(.5, -n.z);
-    vec2 q = (p.xy - SC) / SS; float d = sig(q);
-    vec2 gr = vec2(sig(q + vec2(.006, 0.)) - d, sig(q + vec2(0., .006)) - d) / .006;
-    float g = face * uBrand * smoothstep(.01, -.01, d);
-    float wall = face * uBrand * smoothstep(.022, 0., abs(d + .006));
-    nn.xy -= gr * wall * .8; nn = normalize(nn);
-    float dif = max(dot(nn, LK), 0.);
-    vec3 base = mix(vec3(.62, .66, .68), vec3(1.02), .15 + .85 * dif);
-    base *= 1. - .14 * exp(-(p.y + DH.y) * 7.);
-    // the brand: a scorched halo, a charred floor in the groove, the heat still in it, then light through it
-    float scorch = face * uBrand * smoothstep(.1, 0., d) * (1. - g);
-    base = mix(base, vec3(.62, .58, .54), scorch * .5 * (.6 + .4 * fbm(q * 9.)));
-    base = mix(base, mix(INK * 1.15, vec3(.2, .15, .12), .4) * (.8 + .4 * fbm(q * 14.)), g * .94);
-    vec3 hot = mix(vec3(1., .34, .06), vec3(1., .86, .6), uBurn * uBurn);
-    base += hot * uBurn * (g * 1.5 + scorch * .35 * uBurn);
-    base += vec3(1., .98, .95) * uLeak * (g * 1.4 + face * .5 * smoothstep(.14, 0., d) * (1. - g));
-    // the iron's shadow, sharpening as it comes in
-    if (uIronA > 0. && face > .5) {
-      vec2 qs = q - vec2(.14, -.2) * uLift * 2.2; float ds = sig(qs) + (1. - sweep(qs, uIron)) * .25;
-      base *= 1. - uIronA * .2 * smoothstep(.03 + uLift * .35, -.02, ds) * (1. - uBrand);
-    }
-    col = mix(col, base, below);
-    col = mix(col, INK * .9, wire * .55);
-    col += vec3(.8, .93, 1.) * band * 1.4;
+  if (!(hit && t < tf)) col = (rd.y >= 0. || tf > 1e8) ? beyond(ro, rd, col) : col;
+  if (!(hit && t < tf) && rd.y >= 0.) col = beyond(ro, rd, bg);
+  // the line of light that builds the frame and the door, and the drawing of their edges above it
+  if (uScan > 0. && uScan < 1.) {
+    float tz = (-DH.z - ro.z) / rd.z; vec3 zp = ro + rd * tz;
+    float hs = scanH(), inW = step(abs(zp.x), DH.x + JW);
+    float band = exp(-pow((zp.y - hs) * 34., 2.)) * inW * step(FLOOR, zp.y) * step(zp.y, DH.y + JW);
+    col += vec3(.82, .94, 1.) * band * 1.5;
+    col += vec3(.75, .9, 1.) * exp(-pow((zp.y - hs) * 6., 2.)) * smoothstep(.9, 0., abs(zp.x)) * .12 * inW;
+    float px = 1.4 * tz / uF;
+    vec2 e = abs(zp.xy - vec2(0., .5 * (DH.y + JW + FLOOR))) - vec2(DH.x + JW, .5 * (DH.y + JW - FLOOR));
+    float edge = min(abs(e.x), abs(e.y)); float rect = step(max(e.x, e.y), px);
+    vec2 e2 = abs(zp.xy - vec2(0., .5 * (DH.y + FLOOR))) - vec2(DH.x, .5 * (DH.y - FLOOR));
+    float edge2 = min(abs(e2.x), abs(e2.y)); float rect2 = step(max(e2.x, e2.y), px) * step(FLOOR + .001, zp.y);
+    float wire = (smoothstep(px * 1.3, 0., edge) * rect + smoothstep(px * 1.3, 0., edge2) * rect2) * step(hs, zp.y);
+    col = mix(col, INK * .9, wire * .5 * smoothstep(0., .05, uScan));
   }
-  // the iron, in the air in front of the door
-  if (uIronA > 0.) {
-    float zI = -DH.z - uLift;
-    vec3 rl2 = rl, dl2 = dl; float ti = (zI - rl2.z) / dl2.z;
-    if (ti > 0. && ti < t + .001) {
-      vec3 pI = rl2 + dl2 * ti; vec2 q = (pI.xy - SC) / SS;
-      float px = 1.6 * ti / (uF * SS);
-      float s0 = sig(q), lf = sweep(q, uIron), di = s0 + (1. - lf) * .25;
-      float F = min(1., uIron * 1.6);
-      float lineF = sweep(q, F);
-      float hair = smoothstep(px * 1.2, 0., abs(s0)) * lineF * (1. - smoothstep(.6, 1., uIron));
-      // the point that draws it: a spark running ahead along the line
-      float k = keyOf(q), hk = F * 1.35 - .14;
-      float head = exp(-pow((k - hk) * 16., 2.)) * step(F, .999) * step(.001, uIron);
-      float body = smoothstep(px, -px, di);
-      vec2 gr = vec2(sig(q + vec2(.006, 0.)) - s0, sig(q + vec2(0., .006)) - s0) / .006;
-      float bev = smoothstep(-.035, 0., s0);
-      vec3 iron = INK * 1.25 + .55 * bev * pow(max(dot(normalize(-gr + 1e-5), normalize(LK.xy)), 0.), 3.) + .05 * fbm(q * 20.);
-      vec3 heatC = mix(vec3(.85, .18, .03), vec3(1., .9, .72), uHeat * uHeat);
-      iron = mix(iron, heatC * (1. + .4 * uHeat), uHeat * (.45 + .55 * smoothstep(0., -.04, s0)));
-      float halo = uHeat * uIronA * smoothstep(.3, 0., di) * (1. - body);
-      col += vec3(1., .45, .15) * halo * .45;
-      col = mix(col, INK * 1.3, hair * uIronA * .8);
-      col = mix(col, iron, body * uIronA);
-      col += vec3(1., .92, .8) * head * (smoothstep(px * 5., 0., abs(s0)) * 1.4 + smoothstep(.2, 0., abs(s0)) * .35) * uIronA;
+  // the iron's hairline and the spark that draws it
+  if (uIronA > 0. && uIron < .999) {
+    float zI = -DH.z - uLift - .028 - .024, ti = (zI - ro.z) / rd.z;
+    if (ti > 0.) {
+      vec2 q = ((ro + rd * ti).xy - SC) / SS; float px = 1.5 * ti / (uF * SS);
+      float s0 = sig(q), F = min(1., uIron * 1.6), k = keyOf(q);
+      float hair = smoothstep(px * 1.2, 0., abs(s0)) * sweep(q, F) * (1. - smoothstep(.55, .95, uIron));
+      float head = exp(-pow((k - (F * 1.35 - .14)) * 16., 2.)) * step(F, .999) * step(.001, uIron);
+      col = mix(col, INK, hair * .75);
+      col += vec3(1., .9, .75) * head * (smoothstep(px * 5., 0., abs(s0)) * 1.6 + smoothstep(.22, 0., abs(s0)) * .4);
     }
   }
-  // embers off the strike, and smoke rising and thinning
+  // heat haze round the hot iron
+  if (uIronA > 0. && uHeat > 0.) {
+    float zI = -DH.z - uLift - .028, ti = (zI - ro.z) / rd.z; vec2 q = ((ro + rd * ti).xy - SC) / SS;
+    float hal = smoothstep(.45, 0., sig(q) + (1. - sweep(q, uIron)) * .3);
+    col += vec3(1., .45, .14) * hal * uHeat * uIronA * .35;
+  }
+  // sparks off the strike: short bright streaks, falling
   if (uEmber >= 0. && uEmber < 2.4) {
     float a = 0.;
-    for (int i = 0; i < 40; i++) {
+    for (int i = 0; i < 44; i++) {
       float fi = float(i), h1 = h21(vec2(fi, 3.1)), h2 = h21(vec2(fi, 7.7)), h3 = h21(vec2(fi, 1.3));
-      float an = h1 * 6.2831853, r0 = .5 + .45 * h2;
+      float an = h1 * 6.2831853, r0 = .45 + .5 * h2;
       vec3 p0 = vec3(SC + SS * r0 * vec2(cos(an), sin(an)), -DH.z - .01);
-      vec3 v = vec3(cos(an) * (.4 + 1.2 * h3), sin(an) * (.4 + .9 * h3) + .9, -(.6 + 1.6 * h2));
-      float te = uEmber * (.7 + .6 * h3);
-      vec3 pe = p0 + v * te + vec3(0., -1.9, 0.) * te * te;
-      vec2 s = proj(pe); float life = 1. - te / 1.6;
-      if (life > 0.) a += life * smoothstep(2.2 + 2. * h2, 0., length(fc - s)) + life * .25 * smoothstep(9., 0., length(fc - s));
+      vec3 v = vec3(cos(an) * (.6 + 1.6 * h3), sin(an) * (.5 + 1.1 * h3) + 1., -(.6 + 1.8 * h2));
+      float te = uEmber * (.75 + .5 * h3), life = 1. - te / (1. + .8 * h2);
+      if (life <= 0.) continue;
+      vec3 g = vec3(0., -2.2, 0.);
+      vec2 s1 = proj(p0 + v * te + g * te * te), s0 = proj(p0 + v * max(te - .035, 0.) + g * max(te - .035, 0.) * max(te - .035, 0.));
+      vec2 pa = fc - s0, ba = s1 - s0; float hh = clamp(dot(pa, ba) / max(dot(ba, ba), 1e-3), 0., 1.);
+      float d = length(pa - ba * hh);
+      float w = uRes.y / 900.;
+      a += life * (smoothstep(1.6 * w + 1., 0., d) + .18 * smoothstep(10. * w, 0., d));
     }
-    col += vec3(1., .55, .2) * a;
+    col += mix(vec3(1., .5, .15), vec3(1., .85, .6), .5) * a;
   }
+  // smoke off the brand, thin and slow
   if (uSmoke > 0.) {
-    float tf = (-DH.z - ro.z) / rd.z; vec2 q = ((ro + rd * tf).xy - SC) / SS;
-    vec2 sq = q - vec2(.1 * sin(q.y * 2. + uT), -uT * .35);
-    float src = smoothstep(.55, -.05, sig(vec2(q.x, q.y - .35 * (1. - uSmoke) - .3 * fbm(q * 2. + uT * .3))));
-    float dens = uSmoke * src * smoothstep(.3, .8, fbm(sq * 2.6));
-    col = mix(col, vec3(.6, .63, .65), dens * .55);
+    float tf2 = (-DH.z - ro.z) / rd.z; vec2 q = ((ro + rd * tf2).xy - SC) / SS;
+    vec2 w = q * 1.6 + vec2(0., -uT * .45); w += .5 * vec2(fbm(w + uT * .1), fbm(w + 3.3 - uT * .1));
+    float src = smoothstep(.7, -.1, sig(vec2(q.x, q.y - .5 * (1. - uSmoke) * 0. - .35 * clamp(q.y, 0., 2.))));
+    float dens = uSmoke * src * smoothstep(.45, .85, fbm(w * 1.8)) * smoothstep(-1., .2, q.y);
+    col = mix(col, vec3(.72, .74, .75), dens * .45);
   }
-  // god rays out of the doorway once it opens
   if (uRays > 0.) {
     vec2 c = proj(vec3(0., .1, 0.)), dv = fc - c; float an = atan(dv.y, dv.x);
     float r = pow(fbm(vec2(an * 5., uT * .15)), 2.) * 1.6 + .2;
@@ -190,6 +282,6 @@ void main() {
   }
   col = mix(col, vec3(1., .97, .92), uFlash);
   col = mix(col, CHALK, uLight);
-  col += (h21(fc + fract(uT)) - .5) * .012;
+  col += (h21(fc + fract(uT)) - .5) * .008;
   o = vec4(clamp(col, 0., 1.), 1.);
 }`;

@@ -103,8 +103,8 @@ function init() {
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   return true;
 }
-let q = 0.8, last = 0, slow = 0, frozen = false, clock = 0;
-function size() { const d = Math.min(devicePixelRatio || 1, 1.5) * q; cv.width = Math.round(innerWidth * d); cv.height = Math.round(innerHeight * d); }
+let q = 1, last = 0, slow = 0, frozen = false, clock = 0;
+function size() { const d = Math.min(devicePixelRatio || 1, 2) * q; cv.width = Math.round(innerWidth * d); cv.height = Math.round(innerHeight * d); }
 function frame(ms) {
   raf = 0;
   const dt = Math.min(0.1, last ? (ms - last) / 1000 : 0.016); last = ms;
@@ -113,7 +113,7 @@ function frame(ms) {
   cv.style.opacity = fade.toFixed(3);
   if (!on && fade < 0.01) { cv.style.display = 'none'; last = 0; return; }
   if (dt > 1 / 35) slow++; else slow = Math.max(0, slow - 1);
-  if (slow > 30 && q > 0.45) { q *= 0.85; slow = 0; size(); }
+  if (slow > 30 && q > 0.62) { q = Math.max(0.6, q * 0.88); slow = 0; size(); }
   par[0] += (parT[0] - par[0]) * (1 - Math.pow(0.1, dt)); par[1] += (parT[1] - par[1]) * (1 - Math.pow(0.1, dt));
   if (!document.hidden) {
     gl.viewport(0, 0, cv.width, cv.height); gl.useProgram(P);
