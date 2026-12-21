@@ -253,6 +253,8 @@ export async function entry(app) {
 // asked only if the reviewer needs them; the institution is guessed from the email's domain; one statement stands
 // for the eligibility and consent boxes.
 const KNOWN = { 'utoronto.ca': 'University of Toronto', 'mcgill.ca': 'McGill University', 'ubc.ca': 'University of British Columbia', 'uwaterloo.ca': 'University of Waterloo', 'mcmaster.ca': 'McMaster University', 'queensu.ca': "Queen's University", 'ualberta.ca': 'University of Alberta', 'ucalgary.ca': 'University of Calgary', 'uottawa.ca': 'University of Ottawa', 'umontreal.ca': 'Université de Montréal', 'yorku.ca': 'York University', 'torontomu.ca': 'Toronto Metropolitan University', 'uwo.ca': 'Western University', 'uhn.ca': 'University Health Network', 'sickkids.ca': 'The Hospital for Sick Children', 'sunnybrook.ca': 'Sunnybrook Health Sciences Centre', 'nrc-cnrc.gc.ca': 'National Research Council Canada', 'dal.ca': 'Dalhousie University', 'usask.ca': 'University of Saskatchewan', 'umanitoba.ca': 'University of Manitoba', 'sfu.ca': 'Simon Fraser University', 'uvic.ca': 'University of Victoria', 'concordia.ca': 'Concordia University', 'ulaval.ca': 'Université Laval', 'carleton.ca': 'Carleton University', 'uoguelph.ca': 'University of Guelph', 'unb.ca': 'University of New Brunswick', 'mun.ca': 'Memorial University of Newfoundland', 'mail.mcgill.ca': 'McGill University' };
+// TESTING (Dec 21, lu): personal addresses are accepted for now. Set back to false to require a work address again.
+const ALLOW_PERSONAL = true;
 const FREEMAIL = /@(gmail|googlemail|outlook|hotmail|live|msn|yahoo|ymail|icloud|me|mac|aol|proton|protonmail|pm|gmx|mail|zoho|fastmail|hey|duck)\.[a-z.]+$/i;
 const SETTINGS = ['In vitro assays', 'Analytical method work', 'Cell culture', 'Formulation or stability', 'Something else'];
 function applicationForm(app, box, inv, alive) {
@@ -285,7 +287,7 @@ function applicationForm(app, box, inv, alive) {
       e.preventDefault(); const er = $('#ta-er', box), val = v.type === 'checkbox' ? v.checked : v.type === 'password' ? v.value : v.value.trim();
       er.textContent = '';
       if (st === 'name') { if (val.length < 2) return (er.textContent = 'Your full name, please.'); a.name = val; }
-      if (st === 'email') { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val)) return (er.textContent = 'An address we can write to.'); if (FREEMAIL.test(val)) return (er.textContent = 'An address at your institution, not a personal one.'); if (val !== a.email) a.inst = ''; a.email = val; }
+      if (st === 'email') { if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(val)) return (er.textContent = 'An address we can write to.'); if (!ALLOW_PERSONAL && FREEMAIL.test(val)) return (er.textContent = 'An address at your institution, not a personal one.'); if (val !== a.email) a.inst = ''; a.email = val; }
       if (st === 'inst') { if (val.length < 2) return (er.textContent = 'The institution or laboratory.'); a.inst = val; }
       if (st === 'use') { if (!a.setting) return (er.textContent = 'Choose the closest setting.'); if ((a.setting + '. ' + val).length < 40 || val.length < 12) return (er.textContent = 'A few more words about the work.'); a.use = val; }
       if (st === 'password') { if (val.length < 10) return (er.textContent = 'At least 10 characters.'); if (/^\d[\d\s]*$/.test(val)) return (er.textContent = 'Digits alone are too easy to guess.'); a.password = val; }
