@@ -207,3 +207,113 @@ void main() {
   col += (h21(fc + fract(uT)) - .5) * .01;
   o = vec4(clamp(col, 0., 1.), 1.);
 }`;
+
+// ---------------------------------------------------------------------------------------------------- G The Brand
+// A white void. With the code a white door condenses out of it, rising from the floor. The insignia is drawn in the
+// air in front of it as a hairline, fills into a forged iron, heats, and strikes: it brands itself into the door,
+// leaving a burnt, glowing deboss that cools to ink. Then the door swings away from a doorway full of light.
+export const DOOR = COMMON + `
+uniform vec3 uCam; uniform float uF, uDoor, uGhost, uIron, uLift, uHeat, uBrand, uBurn, uSmoke, uOpenA, uIronA;
+const vec3 DH = vec3(.5, 1.1, .045);
+const vec2 SC = vec2(0., .2); const float SS = .34;
+const vec3 LK = normalize(vec3(-.5, .6, -.65));
+mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
+// door space: the door turns on its left edge, away from you
+vec3 toL(vec3 p) { p.x += DH.x; p.z += DH.z; p.xz = rot(uOpenA) * p.xz; p.x -= DH.x; p.z -= DH.z; return p; }
+vec3 dirL(vec3 d) { d.xz = rot(uOpenA) * d.xz; return d; }
+bool slab(vec3 ro, vec3 rd, out float t, out vec3 n) {
+  vec3 m = 1. / rd, k = abs(m) * DH, a = -m * ro - k, b = -m * ro + k;
+  float tn = max(max(a.x, a.y), a.z), tf = min(min(b.x, b.y), b.z);
+  if (tn > tf || tf < 0.) return false;
+  t = tn; n = -sign(rd) * step(a.yzx, a.xyz) * step(a.zxy, a.xyz); return true;
+}
+// the iron fills along its line, the way the hairline was drawn
+float sweep(vec2 q, float f) { float key = fract(atan(-q.y, q.x) / 6.2831853 + .75); float l = clamp((f * 1.35 - key) / .35, 0., 1.); return l * l * (3. - 2. * l); }
+void main() {
+  vec2 fc = gl_FragCoord.xy, uv = fc / uRes;
+  vec3 ro = uCam, rd = normalize(vec3((fc - uC) / uF, 1.));
+  float open = smoothstep(.0, .7, uOpenA - .05);
+  vec3 col = CHALK + (fbm(uv * 2.2 + uT * .01) - .5) * .014;
+  // the floor exists only as the shadow of what stands on it
+  if (rd.y < 0.) {
+    vec3 fp = ro + rd * ((-DH.y - ro.y) / rd.y);
+    vec3 lp = toL(fp); vec2 bq = abs(lp.xz) - DH.xz; float bd = length(max(bq, 0.)) + min(max(bq.x, bq.y), 0.);
+    float ao = exp(-max(bd, 0.) * 9.) * .2 + exp(-max(bd, 0.) * 2.2) * .07;
+    float cst = smoothstep(.9, 0., length((fp.xz - vec2(.35, .7)) * vec2(1., .55)));   // long and soft, away from the key
+    col *= 1. - max(uDoor, uGhost) * (ao + cst * .05 * uDoor);
+    // light from the doorway pools on the floor in front of it
+    col += open * .25 * smoothstep(.9, 0., length((fp.xz - vec2(0., -.35)) * vec2(1.3, .9))) * step(fp.z, 0.);
+  }
+  col *= 1. - .1 * open;
+  // the doorway behind the door: light
+  float tz = (-ro.z) / rd.z; vec3 zp = ro + rd * tz;
+  float frame = step(abs(zp.x), DH.x) * step(abs(zp.y), DH.y) * step(0., tz);
+  if (frame > 0.) col = mix(col, vec3(1.02), open);
+  col += open * .12 * exp(-length(max(abs(zp.xy) - DH.xy, 0.)) * 4.) * step(0., tz);
+  // the door
+  vec3 rl = toL(ro), dl = dirL(rd); float t = 1e9; vec3 n;
+  bool hit = slab(rl, dl, t, n);
+  if (hit) {
+    vec3 p = rl + dl * t;
+    float rise = (p.y + DH.y) / (2. * DH.y);
+    float m = uDoor * 1.4 - (rise * .85 + fbm(p.xy * 3.5 + 7.) * .5);
+    float vis = smoothstep(0., .05, m);
+    float front = smoothstep(.03, 0., abs(m)) * step(.001, uDoor) * (1. - smoothstep(.9, 1., uDoor));
+    vec3 nn = n;
+    float face = step(.5, -n.z);
+    vec2 q = (p.xy - SC) / SS; float d = sig(q);
+    vec2 gr = vec2(sig(q + vec2(.006, 0.)) - d, sig(q + vec2(0., .006)) - d) / .006;
+    float g = face * uBrand * smoothstep(.01, -.01, d);
+    float wall = face * uBrand * smoothstep(.022, 0., abs(d + .006));
+    nn.xy -= gr * wall * .8; nn = normalize(nn);
+    float dif = max(dot(nn, LK), 0.);
+    vec3 base = mix(vec3(.76, .79, .8), vec3(1.), .2 + .8 * dif);
+    base *= 1. - .12 * exp(-(p.y + DH.y) * 7.);
+    base *= 1. - .1 * face * smoothstep(.06, 0., DH.x - abs(p.x)) * 0.;
+    // the brand: a scorched halo, a charred floor in the groove, and the heat still in it
+    float scorch = face * uBrand * smoothstep(.1, 0., d) * (1. - g);
+    base = mix(base, vec3(.66, .62, .58), scorch * .45 * (.6 + .4 * fbm(q * 9.)));
+    base = mix(base, mix(INK * 1.15, vec3(.2, .15, .12), .4) * (.8 + .4 * fbm(q * 14.)), g * .94);
+    vec3 hot = mix(vec3(1., .36, .08), vec3(1., .84, .58), uBurn * uBurn);
+    base += hot * uBurn * (g * 1.3 + scorch * .3 * uBurn);
+    // the iron's shadow, sharpening as it comes in
+    if (uIronA > 0. && face > .5) {
+      vec2 qs = q - vec2(.14, -.2) * uLift * 2.2; float ds = sig(qs) + (1. - sweep(qs, uIron)) * .25;
+      base *= 1. - uIronA * .16 * smoothstep(.03 + uLift * .35, -.02, ds) * (1. - uBrand);
+    }
+    base = mix(base, INK * 1.4, front * .55);
+    col = mix(col, base, vis);
+  }
+  // the iron, in the air in front of the door
+  if (uIronA > 0.) {
+    float zI = -DH.z - uLift; float ti = (zI - ro.z) / rd.z;
+    if (ti > 0. && ti < t + .001) {
+      vec3 pI = ro + rd * ti; vec2 q = (pI.xy - SC) / SS;
+      float px = 1.6 * ti / (uF * SS);
+      float s0 = sig(q), lf = sweep(q, uIron), di = s0 + (1. - lf) * .25;
+      float lineF = sweep(q, min(1., uIron * 1.6));                          // the hairline runs ahead of the metal
+      float hair = smoothstep(px * 1.2, 0., abs(s0)) * lineF * (1. - smoothstep(.6, 1., uIron));
+      float body = smoothstep(px, -px, di);
+      vec2 gr = vec2(sig(q + vec2(.006, 0.)) - s0, sig(q + vec2(0., .006)) - s0) / .006;
+      float bev = smoothstep(-.035, 0., s0);
+      vec3 iron = INK * 1.25 + .5 * bev * pow(max(dot(normalize(-gr + 1e-5), normalize(LK.xy)), 0.), 3.) + .04 * fbm(q * 20.);
+      vec3 heatC = mix(vec3(.85, .2, .04), vec3(1., .9, .72), uHeat * uHeat);
+      iron = mix(iron, heatC, uHeat * (.45 + .55 * smoothstep(0., -.04, s0)));
+      float halo = uHeat * uIronA * smoothstep(.22, 0., di) * (1. - body);
+      col *= mix(vec3(1.), vec3(1., .78, .6), halo * .55);
+      col = mix(col, INK * 1.3, hair * uIronA * .8);
+      col = mix(col, iron, body * uIronA);
+    }
+  }
+  // smoke off the brand, rising and thinning
+  if (uSmoke > 0.) {
+    float tf = (-DH.z - ro.z) / rd.z; vec2 q = ((ro + rd * tf).xy - SC) / SS;
+    vec2 sq = q - vec2(.1 * sin(q.y * 2. + uT), -uT * .35);
+    float src = smoothstep(.5, -.05, sig(vec2(q.x, q.y - .35 * (1. - uSmoke) - .25 * fbm(q * 2. + uT * .3))));
+    float dens = uSmoke * src * smoothstep(.35, .8, fbm(sq * 2.6));
+    col = mix(col, vec3(.7, .72, .73), dens * .55);
+  }
+  col = mix(col, vec3(1.), uLight);
+  col += (h21(fc + fract(uT)) - .5) * .01;
+  o = vec4(clamp(col, 0., 1.), 1.);
+}`;
