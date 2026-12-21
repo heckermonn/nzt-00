@@ -8,15 +8,19 @@ draws it with no lights at all and it still looks like the Cycles picture from a
   combined  everything in one texture, glossy response included as seen from the scene camera (metal, small parts)
   emit      not baked: a flat light-emitting surface, exported with its colour and strength
 """
-import json, math, os, time
+import json, math, os, tempfile, time
 import bpy
 import numpy as np
 from mathutils import Vector
 from PIL import Image
 
 
-def enc(a):
-    return (np.clip(a, 0, 1) * 255 + 0.5).astype(np.uint8)
+def enc(a, dither=False):
+    """To eight bits. dither: a little noise before rounding, so a slow gradient of light does not step in bands."""
+    a = np.clip(a, 0, 1) * 255
+    if dither:
+        rs = np.random.RandomState(7); a = a + (rs.rand(*a.shape[:2], 1) + rs.rand(*a.shape[:2], 1) - 1.0) * 0.75
+    return np.clip(a + 0.5, 0, 255).astype(np.uint8)
 
 
 def srgb(x):
@@ -102,7 +106,7 @@ def _denoise(a):
     src = bpy.data.images.new("_dn", w, h, float_buffer=True, alpha=False)
     rgba = np.ones((h, w, 4), np.float32); rgba[..., :3] = a[::-1]
     src.pixels.foreach_set(rgba.ravel())
-    tmp = "/tmp/claude-0/v18/_dn"; os.makedirs(tmp, exist_ok=True)
+    tmp = os.path.join(tempfile.gettempdir(), "pr6_v18_dn_%d" % os.getpid()); os.makedirs(tmp, exist_ok=True)      # one per process: zones can bake side by side
     old = sc.compositing_node_group
     ng = bpy.data.node_groups.new("dn", "CompositorNodeTree"); sc.compositing_node_group = ng
     im = ng.nodes.new("CompositorNodeImage"); im.image = src
@@ -184,7 +188,7 @@ def bake(o, name, out, mode="split", res=1024, cres=None, samples=64, denoise=Tr
         lit = _dilate(lit, lm, 8)
         sc_ = float(np.percentile(lit[lm].max(-1), 99.8)) if lm.any() else 1.0
         sc_ = max(sc_, 1e-4)
-        Image.fromarray(enc(srgb(lit / sc_))).save(os.path.join(out, name + "_l.webp"), "WEBP", quality=quality + 4, method=6)
+        Image.fromarray(enc(srgb(lit / sc_), True)).save(os.path.join(out, name + "_l.webp"), "WEBP", quality=quality + 6, method=6)
         info.update(scale=round(sc_, 5), res=res, cres=cr)
     else:
         b, m = run("COMBINED", None, res, samples)

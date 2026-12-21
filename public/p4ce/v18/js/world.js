@@ -5,6 +5,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { createVials } from './vials.js';
+import { createAir } from './ambient.js';
 import { createCell } from './cell.js';
 
 const V3 = THREE.Vector3, DEG = Math.PI / 180;
@@ -52,8 +53,9 @@ void main(){ vUv = uv; vec4 w = modelMatrix * vec4(position, 1.); vW = w.xyz; vN
 
 const BAKED_FS = /* glsl */`
 varying vec2 vUv; varying vec3 vW; varying vec3 vN;
-uniform sampler2D tC, tL, tA, tB, tD, tRefl;
+uniform sampler2D tC, tL, tA, tB, tD, tRefl, tGrain;
 uniform float sL, uGain, uRefl, uFloorY, uMirrorY, uDim, uHaze;
+uniform vec2 uGrainK;
 uniform vec3 sLamp, wLamp, uJoint, uTint;
 uniform vec4 uPL[2]; uniform vec3 uPLc[2];
 ${COMMON}
@@ -75,6 +77,13 @@ void main(){
     float j = max(smoothstep(.5 - jw.x, .5, jd.x), smoothstep(.5 - jw.y, .5, jd.y)) * (1. - smoothstep(.0, .02, max(fwidth(jc.x), fwidth(jc.y))));
     alb *= mix(1., uJoint.z, j * step(abs(n.y), .5));
   #endif
+  #ifdef GRAIN
+    // the stone's own grain, from one small tiling picture laid on the three planes of the building: a fine tooth and
+    // pits close by, a slow mottle over metres. It averages to nothing, so a far wall keeps its baked tone.
+    vec3 an = abs(n); vec2 gp = an.y > .55 ? vW.xz : (an.x > an.z ? vW.zy : vW.xy);
+    vec3 g1 = texture2D(tGrain, gp / uGrainK.x).rgb, g2 = texture2D(tGrain, gp / (uGrainK.x * 6.3) + vec2(.37, .61)).rgb;
+    alb *= 1. + uGrainK.y * ((g1.r - .5) * 1.5 + (g1.g - .5) * .7 + (g2.g - .5) * .7 + (g2.b - .5) * .6);
+  #endif
   vec3 L = toLin(texture2D(tL, vUv).rgb) * sL;
   #ifdef LAMPS
     L += toLin(texture2D(tA, vUv).rgb) * sLamp.x * wLamp.x;
@@ -84,6 +93,13 @@ void main(){
     #if LAMPS > 2
       L += toLin(texture2D(tD, vUv).rgb) * sLamp.z * wLamp.z;
     #endif
+  #endif
+  #ifdef CLOUDS
+    // high cloud passing over the roof: where this point's sunlight came through the sky, a slow shadow drifts. Only the
+    // sunlit part of the baked light is touched (the shade is sky and bounce, and stays).
+    { vec2 cq = vW.xz + vW.y / .62 * vec2(.8, -.22);
+      float sh = mix(.55, 1., smoothstep(.36, .62, fbm(cq * .028 + uTime * vec2(.010, .0035))));
+      L *= mix(1., sh, smoothstep(.45, 2.4, dot(L, vec3(.3, .55, .15)))); }
   #endif
   col = alb * L;
 #endif
@@ -119,16 +135,24 @@ const WATER_FS = /* glsl */`
 varying vec2 vUv; varying vec3 vW; varying vec3 vN;
 uniform sampler2D tRefl; uniform float uFloorY, uMirrorY;
 ${COMMON}
+// the surface: a slow swell running down the channel and a finer cross chop
+float wh(vec2 q){ q = mat2(.8, -.6, .6, .8) * q; return .65 * vnoise(q * vec2(.7, .45) + vec2(uTime * .04, uTime * .26)) + .35 * vnoise(mat2(.6, .8, -.8, .6) * q * 1.9 - vec2(uTime * .17, uTime * .1)); }
 void main(){
   vec3 toCam = cameraPosition - vW; float dist = length(toCam); vec3 v = toCam / dist;
-  vec3 col = vec3(.05, .07, .09);
+  vec3 col = vec3(.04, .06, .08);
   if (uPass < .5 && abs(uFloorY - uMirrorY) < .2){
-    vec2 ruv = gl_FragCoord.xy / uRes;
-    vec2 rip = vec2(vnoise(vW.xz * 1.4 + uTime * .11), vnoise(vW.xz * 1.4 - uTime * .09 + 5.)) - .5;
-    ruv += rip * .004 * clamp(20. / dist, .1, 1.);
-    float fres = .06 + .94 * pow(1. - max(v.y, 0.), 4.);
+    vec2 q = vW.xz; float e = .12, h = wh(q);
+    float near = clamp(14. / dist, .2, 1.);
+    vec3 n = normalize(vec3(-(wh(q + vec2(e, 0.)) - h) / e * .09 * near, 1., -(wh(q + vec2(0., e)) - h) / e * .09 * near));
+    vec2 ruv = gl_FragCoord.xy / uRes + n.xz * .035 * near;
+    float ndv = max(dot(n, v), 0.), fres = .05 + .95 * pow(1. - ndv, 4.);
     vec3 rc = textureLod(tRefl, ruv, .5).rgb; rc = rc * rc * 16.;
-    col = mix(col, rc, clamp(fres + .25, 0., 1.));
+    vec3 deep = mix(col, uFogC * .22, pow(1. - ndv, 2.));            // a little sky in the body of the water at a slant
+    col = mix(deep, rc, clamp(fres + .25, 0., 1.));
+    // the sun through the roof slot glints on the swell
+    vec3 L = normalize(vec3(-.80, .62, .22));
+    float g = pow(max(dot(reflect(-v, n), L), 0.), 260.);
+    col += vec3(1., .985, .95) * g * 3.5 * smoothstep(.3, .7, wh(q * .35 + 3.));
   } else col = uFogC * .6;
   gl_FragColor = vec4(finish(col, dist), 1.);
 }`;
@@ -235,6 +259,9 @@ export function createWorld(canvas, base = 'assets/world/') {
     expo: 0.8, fog: [0.02, 0.03, 0.05, 0.01], vig: 0.5, grain: 0.03, con: 0, rain: 0, sway: 1, pointer: [0, 0], motion: true,
     side: 'L', doors: {}, compassT: 0, compassGoal: 0, compassHead: 0, compassHeadT: 0, compassPoint: 0, compassPointT: 0, holo: 0, ready: false, lineage: 'ouroboros',
   };
+  // the stone grain every room shares (blender/grain.py)
+  G.tGrain = { value: new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1) }; G.tGrain.value.needsUpdate = true;
+  texLoader.load(base + 'grain.webp', (t) => { t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.generateMipmaps = true; t.minFilter = THREE.LinearMipmapLinearFilter; t.anisotropy = maxAniso; G.tGrain.value = t; });
   const tex = (url, mips) => new Promise((res, rej) => texLoader.load(url, (t) => {
     t.flipY = false; t.colorSpace = THREE.NoColorSpace; t.generateMipmaps = !!mips; t.minFilter = mips ? THREE.LinearMipmapLinearFilter : THREE.LinearFilter; t.anisotropy = mips ? maxAniso : 1; res(t);
   }, undefined, () => rej(new Error('texture ' + url))));
@@ -253,16 +280,19 @@ export function createWorld(canvas, base = 'assets/world/') {
     if (zone === 'alley' && info.relief && g.startsWith('med')) defs.DISC = 1;
     if (lampNames.length) defs.LAMPS = lampNames.length;
     if (info.joints) defs.JOINTS = 1;
+    if (zone === 'atrium' && info.mode !== 'combined') defs.CLOUDS = 1;      // js/ambient.js
+    if (info.grain && info.mode !== 'combined') defs.GRAIN = 1;
     if (info.reflect) { defs.REFLECT = 1; if (zone === 'alley') defs.WET = 1; }
     const m = new THREE.ShaderMaterial({
       vertexShader: BAKED_VS, fragmentShader: BAKED_FS, defines: defs, side: THREE.DoubleSide,
       uniforms: {
-        ...common(), tC: { value: T.c || T.b }, tL: { value: T.l || null }, tA: { value: T.lamps[0] || null }, tB: { value: T.lamps[1] || null }, tD: { value: T.lamps[2] || null }, tRefl: G.tRefl,
+        ...common(), tC: { value: T.c || T.b }, tL: { value: T.l || null }, tA: { value: T.lamps[0] || null }, tB: { value: T.lamps[1] || null }, tD: { value: T.lamps[2] || null }, tRefl: G.tRefl, tGrain: G.tGrain, uGrainK: { value: new THREE.Vector2(...(info.grain || [1, 0])) },
         sL: { value: info.scale || 1 }, uGain: { value: 1 }, uDim: { value: 1 }, uRefl: { value: info.reflect || 0 }, uFloorY: { value: 0 }, uMirrorY: G.uMirrorY, uHaze: haze[zone],
         sLamp: { value: new V3(info.lamps ? info.lamps[lampNames[0]] || 0 : 0, info.lamps ? info.lamps[lampNames[1]] || 0 : 0, info.lamps ? info.lamps[lampNames[2]] || 0 : 0) },
         wLamp: { value: new V3(1, 1, 1) }, uJoint: { value: new V3(...(info.joints || [1, 1, 1])) }, uTint: { value: new V3(1, 1, 1) }, uPL: G.uPL, uPLc: G.uPLc,
       },
     });
+    if (info.decal) { m.polygonOffset = true; m.polygonOffsetFactor = -2; m.polygonOffsetUnits = -6; }      // lettering and inlays lie on the stone
     m.userData.lamps = lampNames;
     m.extensions = { derivatives: true };
     return m;
@@ -319,6 +349,7 @@ export function createWorld(canvas, base = 'assets/world/') {
       if (name === 'alley') buildAlley(Z);
       if (name === 'compass') buildCompass(Z);
       if (name === 'formulary') buildFormulary(Z);
+      if (name === 'atrium') Z.air = createAir({ Z, COMMON, common, haze: haze.atrium });
       if (name === 'archive') setLineage(W.lineage);
       if (name === 'passage') W.steles(false);
       return Z;
@@ -474,6 +505,10 @@ export function createWorld(canvas, base = 'assets/world/') {
     drop: (n, push) => { const k = vials ? vials.drop(n, push) : 0; (W._turns || (W._turns = {}))[n] = k; return k; },
     at: (n) => (vials ? vials.at(n) : (W._turns && W._turns[n]) || 0),
   };
+  /** Where vial k of bay n stands in the cabinet (Blender coordinates, the Formulary's frame), or null. */
+  /** Bring bay n's rack to a stop with a jolt: its vials rock (a) or hop (up). */
+  W.jolt = (n, a, up) => { if (vials && vials.jolt && W.motion) vials.jolt(n, a, up); };
+  W.vialAt = (n, k) => (vials && vials.pos ? vials.pos(n, k) : null);
   /** Brighten one niche (1 to 9), or none. */
   W.setNiche = (n) => { W._niche = n || 0; };
   function setLineage(sym) { W.lineage = sym; const Z = W.zones.archive; if (!Z) return; for (const s of SYMS) { const m = Z.meshes['face_' + s]; if (m) m.visible = s === sym; } }
@@ -537,7 +572,7 @@ export function createWorld(canvas, base = 'assets/world/') {
     }
     const via = opts.via || [];
     const curve = via.length ? new THREE.CatmullRomCurve3([a.p, ...via, b.p], false, 'centripetal') : null;
-    fly = { a, b, curve, dur, t0: null, ease: opts.ease || io, back: !!opts.back, look: opts.look ?? (via.length ? 0.7 : 0), res };
+    fly = { a, b, curve, dur, t0: null, ease: opts.ease || io, back: !!opts.back, look: opts.look ?? (via.length ? 0.7 : 0), kick: opts.kick || 0, res };
   });
   W.flying = () => !!fly;
   /** The eye's path for the move in progress, as n points (tests check it against the walls). */
@@ -556,6 +591,8 @@ export function createWorld(canvas, base = 'assets/world/') {
     W.cam.t.copy(_lt);
     // the part of the window the picture is seen through follows the page as it slides (app.css, #paper), not the flight
     apply(a, b, k, k, 1 - Math.pow(1 - clamp((time - fly.t0) / Math.min(fly.dur, 0.95)), 4));
+    // a short breath of the lens while it moves fast (style B, js/tx.js)
+    if (fly.kick) W.cam.fov += fly.kick * Math.sin(Math.PI * k);
     if (raw >= 1) { const r = fly.res; fly = null; r(); }
   };
   /** Stop a flight where it is (the next one starts from here). */
@@ -664,7 +701,7 @@ export function createWorld(canvas, base = 'assets/world/') {
     W.compassT += (W.compassGoal - W.compassT) * (W.motion ? 1 - Math.pow(0.08, dt) : 1);
     W.compassHeadT += (W.compassHead - W.compassHeadT) * (W.motion ? 1 - Math.pow(0.0015, dt) : 1); W.compassPointT += (W.compassPoint - W.compassPointT) * (W.motion ? 1 - Math.pow(0.02, dt) : 1);
     updateBlades(W.compassT, time);
-    if (vials) vials.update(dt, W.motion);
+    if (vials) vials.update(dt, W.motion, W._niche, W._wall);
     // adapt: if frames are slow, lower the resolution, then the mirror
     if (dt > 0 && W.motion) { slow = slow * 0.95 + (dt > 0.034 ? 1 : 0) * 0.05; if (slow > 0.6 && time - last > 2) { last = time; slow = 0; if ((W.dpr || Math.min(devicePixelRatio || 1, 2)) > 1) { W.dpr = Math.max(1, (W.dpr || Math.min(devicePixelRatio || 1, 2)) - 0.5); W.resize(); } else if ((W.reflScale ?? 0.5) > 0.26) { W.reflScale = 0.25; W.resize(); } } }
     // the rooms beyond the Atrium stand in the haze of the court and come out of it as the camera nears them

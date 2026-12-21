@@ -2,6 +2,7 @@
 // Positions are in Blender coordinates (x, y, z up), each in its own room's frame, as in blender/world.py.
 import * as THREE from 'three';
 import { BAYS } from './world.js';
+import { slotOf } from './vials.js';
 
 const DEG = Math.PI / 180, V3 = THREE.Vector3;
 const NIGHT = [0.022, 0.034, 0.058, 0.03], DAY = [1.1, 1.25, 1.4, 0.0042];
@@ -40,7 +41,13 @@ export function createShots(W, app) {
     formulary: () => ({ ...ins, zone: 'formulary', p: [0, -13.6, 4.6], t: [0, 0, 4.72], lens: n() ? 44 : 47, expo: 0.6, fog: [1.1, 1.25, 1.4, 0.001] }),
     niche: (i) => { const [x, z] = nichePos(i); return { ...ins, zone: 'formulary', p: [x * 0.82, -4.5, z * 0.92 + 0.3], t: [x, 0.4, z - 0.22], lens: 38, expo: 0.6, fog: [1.1, 1.25, 1.4, 0.001] }; },
     // close on the stand: the vial at the front fills most of the height of the picture
-    record: (i) => { const [x, z] = nichePos(i), pz = z - 1.05; return { ...ins, zone: 'formulary', p: [x + 0.2, -2.35, pz + 0.72], t: [x, 0.36, pz + 0.5], lens: 50, expo: 0.6, fog: [1.1, 1.25, 1.4, 0.001] }; },
+    // a record: close on its vial where it stands in the cabinet (arg: the bay, or { i: bay, k: vial })
+    record: (a) => {
+      const i = typeof a === 'object' ? a.i : a, k = typeof a === 'object' ? a.k : 0, Z = W.zones.formulary, d = Z && Z.man.anchors.dims;
+      if (!d || !d.cabinet) { const [x, z] = nichePos(i), pz = z - 1.05; return { ...ins, zone: 'formulary', p: [x + 0.2, -2.35, pz + 0.72], t: [x, 0.36, pz + 0.5], lens: 50, expo: 0.6, fog: [1.1, 1.25, 1.4, 0.001] }; }
+      const n = (Z.man.anchors['n' + i] || {}).n || 1, [x, y, z] = slotOf(d, i - 1, Math.min(k, n - 1), n), [bx] = nichePos(i);
+      return { ...ins, zone: 'formulary', p: [x + 0.2 + (x - bx) * 0.15, y - 2.9, z + 1.05], t: [x, y, z + 0.38], lens: 50, expo: 0.6, fog: [1.1, 1.25, 1.4, 0.001] };
+    },
     archive: () => ({ ...ins, zone: 'archive', p: [0, -8.4, 1.7], t: [0, 2.6, 3.05], lens: 27, expo: 0.34, fog: [1.1, 1.25, 1.4, 0.002] }),
   };
   const S = { INSIDE };

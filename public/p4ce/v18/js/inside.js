@@ -30,7 +30,7 @@ const bindSave = (root, m) => root.addEventListener('click', (e) => { const b = 
 const pcard = (r, o = {}) => {
   const able = canOrder(r);
   return `<a class="pcard" href="#/record/${r.id}" data-n="${+r.c}" data-i="${r.i - 1}">
-    <span class="pc-pic"><img src="assets/vials/${r.id}.webp" width="456" height="760" alt="" loading="lazy" decoding="async"><span class="pc-no">${r.id.slice(-4)}</span>${able ? '' : `<span class="pc-st">${statusOf(r).label}</span>`}</span>
+    <span class="pc-pic"><img src="assets/vials/${r.id}.webp" width="456" height="760" alt="" loading="lazy" decoding="async"><span class="pc-no"><i class="tone" style="--tone:${seriesOf(r).tone}" aria-hidden="true"></i>${r.id.slice(-4)}</span>${able ? '' : `<span class="pc-st">${statusOf(r).label}</span>`}</span>
     <span class="pc-t">${r.name}</span>
     <span class="pc-d">${o.series ? seriesOf(r).f : r.cls}</span>
     <span class="pc-p">${able ? 'From ' + cad(r.sizes[0].price) : r.status === 'library' ? 'Information only' : 'Not yet offered'}</span></a>`;
@@ -49,6 +49,11 @@ export async function atrium(app) {
   if (first) { m.seenAtrium = true; store.save(); app.sfx('arrive'); }
   const narrow = app.narrow(), listed = SERIES.map((x) => x.items[0]).filter(canOrder), o = m.orders[0];
   const cart = m.cart.reduce((s, l) => s + l.qty, 0), I = INSIGNIA[m.lineage];
+  // The Walk: a first-time or browsing member scrolls down the Atrium through the story before the store. Someone with
+  // something in hand (a bag, an order on its way) goes straight to the store, as does anyone without the 3D world.
+  // The first visit walks; after that the home opens on the store (the footer offers the walk again).
+  const walk = (!m.seenWalk || /[?&]walk\b/.test(location.hash)) && !cart && !(o && o.state < 4) && !!app.world && !!app.shots;
+  if (walk && !m.seenWalk) { m.seenWalk = true; store.save(); }
   const cell = (href, k, v, d) => `<a class="ycell" href="${href}"><span class="label">${k}</span><span class="yv">${v}</span><span class="yd">${d}</span></a>`;
   view.innerHTML = `<div class="home">
     <section class="hero">
@@ -59,15 +64,16 @@ export async function atrium(app) {
       </div>
       <button class="hero-cue" type="button" id="cue"><span>The store</span><i aria-hidden="true"></i></button>
     </section>
+    ${walk ? WALK_HTML() : ''}
     <div class="home-body" id="store">
       <section class="hsec">
         <header class="sec-h"><div><p class="label">One from each Series</p><h2>From the Formulary</h2></div><a class="more" href="#/formulary">Shop all ${ALL.length}</a></header>
         <div class="rail" tabindex="0" role="group" aria-label="One from each Series">${listed.map((r) => pcard(r, { series: 1 })).join('')}</div>
       </section>
-      <section class="hsec">
-        <header class="sec-h"><div><p class="label">The Formulary</p><h2>Nine Series</h2></div><p class="note">Named for the field of research each one serves.</p></header>
+      ${walk ? '' : `<section class="hsec">
+        <header class="sec-h"><div><p class="label">The Formulary</p><h2>Nine Series</h2></div></header>
         <ol class="sgrid">${SERIES.map((s) => `<li><a class="stile" href="#/formulary/${s.c}"><img src="assets/vials/${s.items[0].id}.webp" width="456" height="760" alt="" loading="lazy" decoding="async"><span class="sg-n">${s.c}</span><span class="sg-t">${s.f}</span><span class="sg-d">${s.items.length} compounds</span></a></li>`).join('')}</ol>
-      </section>
+      </section>`}
       <section class="hsec">
         <header class="sec-h"><div><p class="label">Yours</p><h2>Your account</h2></div></header>
         <div class="yours">
@@ -83,15 +89,84 @@ export async function atrium(app) {
       </section>
       <footer class="foot">
         <p class="foot-mark">PR6</p>
-        <nav aria-label="More"><a href="#/formulary">Shop</a><a href="#/archive">Account</a><a href="#/support">Support</a><a href="#/compass/index">Reading guide</a><a href="#/passage/again">Watch the film again</a></nav>
+        <nav aria-label="More"><a href="#/formulary">Shop</a><a href="#/archive">Account</a><a href="#/support">Support</a><a href="#/compass/index">Reading guide</a><a href="#/atrium?walk">Walk the Atrium</a><a href="#/passage/again">Watch the film again</a></nav>
         <p class="note">${LABEL_LINE}${store.remote ? '' : ' Names, prices and statuses in this prototype are sample data.'}</p>
       </footer>
     </div>
   </div>`;
   $('#cue', view).addEventListener('click', () => $('#store', view).scrollIntoView({ behavior: app.motion() ? 'smooth' : 'auto', block: 'start' }));
+  const W = walk ? walker(app, view) : null;
   return {
     title: 'Home', crumb: '', noFocus: first,
+    tick: W ? W.tick : undefined, leave: W ? W.leave : undefined,
     resize: () => { if (app.narrow() !== narrow) app.go('#/atrium'); else if (app.stage) app.stage.viewA = vf(app.stage); },
+  };
+}
+
+// ---------------------------------------------------------------------------------------------- The Walk (home)
+// Four short chapters between the hero and the store. The page scrolls normally (nothing is held or hijacked); how far
+// the member has read moves the camera down the Atrium, past the piers, until it turns towards the water and the light at
+// the far end. Points are in the Atrium's own frame (Blender metres, z up): p where the camera stands, t what it looks at.
+const WALK = [
+  { p: [0, -4, 1.7], t: [0, 74, 13] },
+  { p: [0, 10, 2.2], t: [0, 74, 15] },
+  { p: [-3, 24, 2.8], t: [-8, 74, 12] },
+  { p: [-6, 36, 3.2], t: [-10, 74, 9] },
+  { p: [-5, 46, 3.4], t: [16, 74, 6] },
+];
+const WALK_HTML = () => `<div class="walk" id="walk">
+      <section class="ch" data-side="l"><div class="ch-in">
+        <p class="label">01 · The practice of progress</p>
+        <h2>Progress is a practice.</h2>
+        <p>PR6 keeps one short formulary for laboratories that work carefully. Every record is named plainly, measured, and sent only to the institution that ordered it.</p>
+      </div></section>
+      <section class="ch" data-side="r"><div class="ch-in">
+        <p class="label">02 · Measured</p>
+        <h2>Every lot, on the record.</h2>
+        <p>Each record gives its form, its strength and its lot. The certificate of analysis for a lot sits beside it, so what arrives can be checked against what was ordered.</p>
+        <dl class="ch-figs"><div><dt>Compounds</dt><dd>${ALL.length}</dd></div><div><dt>Strengths</dt><dd>${ALL.reduce((n, r) => n + r.sizes.length, 0)}</dd></div></dl>
+      </div></section>
+      <section class="ch" data-side="l"><div class="ch-in">
+        <p class="label">03 · The Formulary</p>
+        <h2>Nine Series, one cabinet.</h2>
+        <ol class="ch-series">${SERIES.map((x) => `<li><a href="#/formulary/${x.c}"><i style="--tone:${x.tone}"></i><span class="n">${x.c}</span><span class="f">${x.f}</span><span class="d">${x.items.length}</span></a></li>`).join('')}</ol>
+      </div></section>
+      <section class="ch" data-side="r"><div class="ch-in">
+        <p class="label">04 · For institutions</p>
+        <h2>Opened one institution at a time.</h2>
+        <p>Accounts are verified before the shop opens: the institution, the department and a contact who confirms it. Orders ship to the institution, never to a home.</p>
+        <p class="note">${LABEL_LINE}</p>
+        <a class="btn" href="#/formulary">Enter the Formulary</a>
+      </div></section>
+    </div>`;
+function walker(app, view) {
+  const W3 = app.world, el = $('#walk', view), chs = $$('.ch', el);
+  const home = app.shots.pose('atrium', null, 'full'), fov0 = home.fov, fov1 = home.fov * 0.86;
+  const cr = (a, b, c, d, t) => { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 * b + (c - a) * t + (2 * a - 5 * b + 4 * c - d) * t2 + (3 * b - a - 3 * c + d) * t3); };
+  const along = (key, u) => {
+    const n = WALK.length - 1, x = Math.min(n - 1e-6, Math.max(0, u * n)), i = Math.floor(x), f = x - i;
+    const P = (j) => WALK[Math.max(0, Math.min(n, j))][key];
+    const e = f * f * (3 - 2 * f) * 0.35 + f * 0.65;                    // a little rest at each chapter
+    return [0, 1, 2].map((q) => cr(P(i - 1)[q], P(i)[q], P(i + 1)[q], P(i + 2)[q], e));
+  };
+  let u = 0, goal = 0, moved = false;
+  const read = () => {
+    const r = el.getBoundingClientRect(), span = Math.max(1, r.height + innerHeight * 0.4);
+    goal = Math.min(1, Math.max(0, (innerHeight * 0.92 - r.top) / span));
+    if (!moved && scrollY > 4) { moved = true; if (W3.flying()) W3.halt(); }
+  };
+  addEventListener('scroll', read, { passive: true }); read();
+  const io = 'IntersectionObserver' in window ? new IntersectionObserver((es) => es.forEach((e) => { if (e.isIntersecting) e.target.classList.add('in'); }), { threshold: 0.3 }) : null;
+  chs.forEach((c) => (io ? io.observe(c) : c.classList.add('in')));
+  const P = new W3.cam.p.constructor(), T = new W3.cam.p.constructor();
+  return {
+    tick: (t, dt, mo) => {
+      if (!moved || W3.flying()) return;
+      u = mo ? u + (goal - u) * (1 - Math.exp(-dt * 5)) : goal;
+      W3.pt('atrium', along('p', u), P); W3.pt('atrium', along('t', u), T);
+      W3.cam.p.copy(P); W3.cam.t.copy(T); W3.cam.fov = fov0 + (fov1 - fov0) * u;
+    },
+    leave: () => { removeEventListener('scroll', read); if (io) io.disconnect(); },
   };
 }
 
@@ -273,7 +348,7 @@ async function compassIndex(app, args) {
           <ul class="rows">${['evidence-grades', 'coa'].map((id) => { const d = dispatch(id); return `<li><a class="row plain" href="#/dispatches/${d.id}"><span><span class="t">${d.title}</span><span class="d">${d.dek}</span></span><span class="m">${d.kind}</span></a></li>`; }).join('')}</ul></section>`,
         compare: `<section><h2>Compare eligible options</h2>
           <p class="notice"><strong>No product is matched to a goal.</strong> To do that, a record would need an authorised use for that purpose, approved labelling and evidence for it. None of those is on file for any record, so nothing is shown here rather than a guess.</p>
-          ${fields.length ? `<p style="margin-top:16px">You can browse the Formulary by field of study. These fields touch what you chose as subjects of research. They are not suggestions.</p><ul class="rows" style="margin-top:12px">${fields.map((s) => `<li><a class="row" href="#/formulary/${s.c}"><span class="n">${s.c}</span><span><span class="t">${s.f}</span><span class="d">${s.d}</span></span></a></li>`).join('')}</ul>` : '<p style="margin-top:16px"><a href="#/formulary">Browse the Formulary by field of study</a>.</p>'}</section>`,
+          ${fields.length ? `<p style="margin-top:16px">You can browse the Formulary by field of study. These match the fields you chose. They are not suggestions.</p><ul class="rows" style="margin-top:12px">${fields.map((s) => `<li><a class="row" href="#/formulary/${s.c}"><span class="n">${s.c}</span><span><span class="t">${s.f}</span><span class="d">${s.d}</span></span></a></li>`).join('')}</ul>` : '<p style="margin-top:16px"><a href="#/formulary">Browse the Formulary by field of study</a>.</p>'}</section>`,
         expert: `<section><h2>Speak to a professional</h2><p>If a question is about your own health, the right person is a qualified professional who can know your circumstances. PR6 does not give dosing, treatment or regimen guidance.</p><div class="actions" style="margin-top:14px"><a class="btn ghost" href="#/support?topic=referral">Ask support to point you to the right kind</a></div></section>`,
       };
       const first = { learn: 'learn', compare: 'compare', evidence: 'evidence', expert: 'expert' }[c.a.objective] || 'learn';
@@ -298,36 +373,125 @@ const nicheRect = (F, i) => {
   if (!F) return null; const r = F.info.rects && F.info.rects['n' + i]; if (r) return r;
   const p = F.info.marks['n' + i]; return p ? [[p[0] - 0.11, p[1] - 0.12], [p[0] + 0.11, p[1] + 0.12]] : null;
 };
-// The stand in a case turns by hand: drag sideways on the picture and it follows; let go and it settles on the
-// nearest vial. The same choice is always there as links in the page, so this is an extra way and never the only one.
-function turner(app, c, onPick) {
-  const W3 = app.world, marks = app.marks; if (!W3) return () => {};
-  const el = document.createElement('div'); el.className = 'turner'; el.setAttribute('aria-hidden', 'true'); marks.appendChild(el);
-  const d = (W3.zones.formulary && W3.zones.formulary.man.anchors.dims) || { ring: 0.305, NW: 1.8 };
-  let id = null, x = 0, t = 0, v = 0, moved = 0, tot = 0, on = false;
-  const perPx = () => { const b = app.box('n' + c); return 1 / Math.max(36, (b ? b.w : 300) * d.ring / d.NW); };
-  el.addEventListener('pointerdown', (e) => { if (e.button) return; id = e.pointerId; x = e.clientX; t = e.timeStamp; v = 0; moved = 0; tot = 0; on = false; try { el.setPointerCapture(id); } catch (er) { /* gone */ } });
-  el.addEventListener('pointermove', (e) => {
-    if (e.pointerId !== id) return; const dx = e.clientX - x, dt = Math.max(1, e.timeStamp - t); moved += Math.abs(dx);
-    if (!on && moved < 6) return;
-    if (!on) { on = true; el.classList.add('on'); }
-    const da = dx * perPx(); W3.turn.by(c, da); tot += da; v = v * 0.6 + (da / dt) * 400; x = e.clientX; t = e.timeStamp; e.preventDefault();
+// ---------------------------------------------------------------------------------------------- the wall, by hand
+// Every case carries its Series' number and name in the picture at all times (a printed strip under the case, as on
+// a laboratory shelf), so nothing has to be hovered to be read. The hover is kept for the case itself: it lights up
+// and its stand turns the next vial to the front.
+const nicheLink = (s, here) => `<a class="niche${here ? ' here' : ''}" href="#/formulary/${s.c}" data-n="${+s.c}" aria-label="${s.n}, ${s.f}"${here ? ' aria-current="page"' : ''}><span class="strip"><i style="--tone:${s.tone}"></i><b>${s.c}</b> ${s.f}</span></a>`;
+const presented = {};
+function present(W3, n) {
+  if (!W3) return; const t = performance.now(); if (t - (presented[n] || 0) < 900) return; presented[n] = t;
+  W3.turn.set(n, (W3.turn.at(n) + 1) % 3);
+}
+// the nine names along the top of a Series page: where you are, and every other Series one tap away
+const seriesStrip = (here) => `<nav class="sstrip" aria-label="Series">${SERIES.map((s) => `<a href="#/formulary/${s.c}"${s === here ? ' aria-current="page"' : ''}><i style="--tone:${s.tone}"></i><span class="n">${s.c}</span><span class="f">${s.f}</span></a>`).join('')}</nav>`;
+// on a Series page the other eight cases stay labelled links in the picture (the current one is marked, not linked away)
+function wallLabels(app, c) {
+  const marks = app.marks, els = SERIES.map((s) => { const d = document.createElement('div'); d.innerHTML = nicheLink(s, +s.c === c); const a = d.firstChild; marks.appendChild(a); return a; });
+  els.forEach((a) => {
+    a.addEventListener('pointerenter', () => { const n = +a.dataset.n; if (n !== c && app.world) app.world.setNiche(n); });
+    a.addEventListener('pointerleave', () => { if (app.world) app.world.setNiche(c); });
+    if (+a.dataset.n === c) a.addEventListener('click', (e) => e.preventDefault());
   });
+  return () => { for (const a of els) app.place(a, 'n' + a.dataset.n); };
+}
+// Slide by hand: drag the picture and the camera travels with the hand toward the neighbour (the next bay of the
+// cabinet on a Series page, the next vial on the rack on a record). Past a third of the way, or with a flick, that one
+// opens and the camera finishes the move from where the hand left it; short of that it eases home. Off the ends it
+// gives a little and comes back. With a mouse, up and down work too (between shelves, or between tiers); touch keeps
+// vertical scrolling for the page. o: { pose(j), next(axis, sign) -> j or 0, at(j) -> [x, y] on screen, go(j) }.
+function slider(app, o) {
+  const W3 = app.world, marks = app.marks; if (!W3 || !app.shots) return () => {};
+  const el = document.createElement('div'); el.className = 'slider'; el.setAttribute('aria-hidden', 'true'); marks.prepend(el);
+  let st = null;
+  const axis = (ax, sgn) => {
+    const j = o.next(ax, sgn), other = o.next(ax, -sgn), P = j ? o.pose(j) : other ? o.pose(other) : null;
+    if (!P) return null;
+    const dp = P.p.clone().sub(st.H.p), dt = P.t.clone().sub(st.H.t); if (!j) { dp.negate(); dt.negate(); }
+    const a = o.at(0), b = o.at(j || other), k = ax === 'x' ? 0 : 1;
+    const px = a && b ? Math.max(80, Math.abs(b[k] - a[k])) : (ax === 'x' ? W3.rect.w : W3.rect.h) * 0.7;
+    return { j, dp, dt, px };
+  };
+  const set = (f) => {
+    const A = st.A; if (!A) return;
+    const g = A.j ? Math.max(-0.15, Math.min(1.05, f)) : 0.14 * Math.tanh(Math.max(0, f) / 0.35);
+    W3.cam.p.copy(st.H.p).addScaledVector(A.dp, g); W3.cam.t.copy(st.H.t).addScaledVector(A.dt, g); st.g = g;
+    if (o.near) o.near(g > 0.5 && A.j ? A.j : 0);
+  };
+  el.addEventListener('pointerdown', (e) => {
+    if (e.button) return; W3.halt(); spring++;
+    st = { id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, t: e.timeStamp, v: 0, on: false, ax: null, A: null, H: o.pose(0), g: 0, touch: e.pointerType === 'touch' };
+    try { el.setPointerCapture(e.pointerId); } catch (er) { /* gone */ }
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!st || e.pointerId !== st.id) return;
+    const dx = e.clientX - st.x0, dy = e.clientY - st.y0;
+    if (!st.on) {
+      if (Math.hypot(dx, dy) < 8) return;
+      st.ax = Math.abs(dx) >= Math.abs(dy) ? 'x' : 'y';
+      if (st.ax === 'y' && st.touch) { st = null; return; }
+      st.on = true; el.classList.add('on'); st.x = st.ax === 'x' ? e.clientX : e.clientY;
+    }
+    const d = st.ax === 'x' ? dx : dy, sgn = d < 0 ? 1 : -1;   // pull the picture left to go right, up to go further
+    if (!st.A || st.A.sgn !== sgn) { st.A = axis(st.ax, sgn); if (st.A) st.A.sgn = sgn; }
+    if (!st.A) return;
+    const dtm = Math.max(1, e.timeStamp - st.t), pos = st.ax === 'x' ? e.clientX : e.clientY;
+    st.v = st.v * 0.6 + ((st.x - pos) / dtm) * 0.4; st.x = pos; st.t = e.timeStamp;
+    set(Math.abs(d) / st.A.px); e.preventDefault();
+  });
+  // Let go: the picture carries on with the hand's speed and is caught by a spring at the next bay (or at home),
+  // overshooting a little and settling, like a heavy rack rolling into its stop. The stop clicks and the vials rock.
+  let spring = 0;
+  const raw = (g) => { const A = st && st.A || last; W3.cam.p.copy(home.p).addScaledVector(A.dp, g); W3.cam.t.copy(home.t).addScaledVector(A.dt, g); };
+  let last = null, home = null;
+  const settle = (s, to, v0) => {
+    last = s.A; home = s.H; const id = ++spring; let x = s.g, v = v0, hit = false, t0 = performance.now(), tp = t0;
+    const K = to ? 150 : 220, C = 2 * Math.sqrt(K) * (to ? 0.52 : 0.8);
+    const step = (now) => {
+      if (id !== spring) return;
+      const h = Math.min(0.033, (now - tp) / 1000); tp = now;
+      for (let i = 0; i < 4; i++) { v += (-K * (x - to) - C * v) * h / 4; x += v * h / 4; }
+      if (!hit && (to ? x >= to : x <= to)) { hit = true; if (to) { app.sfx('tap'); if (navigator.vibrate && s.touch) try { navigator.vibrate(8); } catch (er) { /* no */ } if (o.land) o.land(s.A.j, s.ax, s.A.sgn); } }
+      raw(x);
+      if (Math.abs(x - to) < 0.002 && Math.abs(v) < 0.03 || now - t0 > 1400) { raw(to); if (to) o.go(s.A.j); return; }
+      requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  };
   const end = (e) => {
-    if (e.pointerId !== id) return; id = null; el.classList.remove('on'); if (!on) return; on = false;
-    // a short pull is enough to ask for the next vial; a flick carries on the way it was going
-    const flick = e.timeStamp - t > 120 ? 0 : v * 0.22, pull = Math.abs(tot) > 0.38 ? Math.sign(tot) * 0.7 : 0;
-    const k = W3.turn.drop(c, Math.max(-1.3, Math.min(1.3, flick + pull))); app.sfx('tap'); onPick(k);
+    if (!st || e.pointerId !== st.id) return; const s = st; st = null; el.classList.remove('on');
+    if (!s.on) return;
+    const flick = e.timeStamp - s.t < 120 && Math.abs(s.v) > 0.45 && s.A && Math.sign(s.v) === s.A.sgn;
+    const go = s.A && s.A.j && (s.g > 0.3 || flick);
+    if (!W3.motion || !s.A) { if (go) { app.sfx('tap'); o.go(s.A.j); } else W3.fly(s.H, { dur: 0 }); return; }
+    const vg = Math.max(-6, Math.min(6, (e.timeStamp - s.t < 120 ? s.v : 0) * s.A.sgn * 1000 / s.A.px));
+    if (!s.A.j) { settle(s, 0, vg); return; }
+    settle(s, go ? 1 : 0, vg);
   };
   el.addEventListener('pointerup', end); el.addEventListener('pointercancel', end);
-  // the drag surface is the case as far as the picture shows it, and never reaches over the page
   return () => {
-    const b = app.box('n' + c), r = W3.rect; if (!b) { el.style.visibility = 'hidden'; return; }
-    const x0 = Math.max(b.x, r.x), y0 = Math.max(b.y, r.y), x1 = Math.min(b.x + b.w, r.x + r.w), y1 = Math.min(b.y + b.h, r.y + r.h);
-    el.style.visibility = x1 > x0 + 8 && y1 > y0 + 8 ? '' : 'hidden';
-    el.style.transform = `translate(${x0.toFixed(1)}px, ${y0.toFixed(1)}px)`; el.style.width = Math.max(0, x1 - x0).toFixed(1) + 'px'; el.style.height = Math.max(0, y1 - y0).toFixed(1) + 'px';
+    const r = W3.rect; el.style.transform = `translate(${r.x}px, ${r.y}px)`; el.style.width = r.w + 'px'; el.style.height = r.h + 'px';
   };
 }
+// the Series page: slide to the next bay (sideways through the numbers, up and down between shelves)
+const baySlider = (app, c, go) => slider(app, {
+  pose: (j) => app.shots.pose('niche', j || c, 'pane'),
+  next: (ax, sgn) => { const j = c + sgn * (ax === 'x' ? 1 : 3); return j >= 1 && j <= 9 ? j : 0; },
+  at: (j) => { const b = app.box('n' + (j || c)); return b ? [b.x + b.w / 2, b.y + b.h / 2] : null; },
+  near: (j) => app.world.setNiche(j || c),
+  land: (j, ax, sgn) => app.world.jolt(j, ax === 'x' ? sgn * 0.9 : 0, ax === 'y' ? 0.55 : 0),
+  go,
+});
+// a record: slide along the rack to the next vial (sideways), or to the tier behind or in front (up and down)
+const vialSlider = (app, c, k, n, go) => {
+  const W3 = app.world, V = W3 && W3.vialAt;
+  return slider(app, {
+    pose: (j) => app.shots.pose('record', { i: c, k: j ? j - 1 : k }, 'pane'),
+    next: (ax, sgn) => { const kk = k + sgn * (ax === 'x' ? 1 : 5); return kk >= 0 && kk < n ? kk + 1 : 0; },
+    at: (j) => { const p = V && V(c, j ? j - 1 : k); if (!p) return null; const q = W3.project(W3.pt('formulary', [p[0], p[1], p[2] + 0.37])); return [q[0], q[1]]; },
+    go: (j) => go(j - 1),
+  });
+};
 
 export async function formulary(app, args) {
   const m = store.member(), ok = app.live(), view = app.view, marks = app.marks, W3 = app.world;
@@ -346,7 +510,8 @@ export async function formulary(app, args) {
   if (W3) W3.setNiche(series ? +series.c : 0);
   if (series) {
     const i = SERIES.indexOf(series), prev = SERIES[(i + 8) % 9], next = SERIES[(i + 1) % 9];
-    view.innerHTML = `<div class="page shop"><nav class="crumbs" aria-label="You are here"><a href="#/formulary">Shop</a><span aria-current="page">${series.n}</span></nav>
+    view.innerHTML = `<div class="page shop"><nav class="crumbs" aria-label="You are here"><a href="#/formulary">Shop</a><span aria-current="page">${series.f}</span></nav>
+      ${seriesStrip(series)}
       <header><p class="label">${series.n}</p><h1 class="title">${series.f}</h1><p class="lead">${series.d}</p></header>
       <div class="pgrid">${series.items.map((r) => pcard(r)).join('')}</div>
       <nav class="pager" aria-label="Other Series"><a href="#/formulary/${prev.c}"><span class="label">${prev.n}</span>${prev.f}</a><a href="#/formulary/${next.c}"><span class="label">${next.n}</span>${next.f}</a></nav>
@@ -354,16 +519,26 @@ export async function formulary(app, args) {
       <p class="note" style="margin-top:18px">${LABEL_LINE} Supplied to verified institutions only.</p></div>`;
     // looking along the shelf turns the stand, so the vial in front is always the one under the hand
     const cards = $$('.pcard', view), mark = (k) => cards.forEach((a, j) => a.classList.toggle('at-front', j === k));
-    const front = (k) => { if (W3 && k < 3) W3.turn.set(+series.c, k); mark(k); };
+    const front = (k) => { if (W3) W3.turn.set(+series.c, k % 3); mark(k); };
     cards.forEach((a, j) => { a.addEventListener('pointerenter', () => front(j)); a.addEventListener('focus', () => front(j)); });
     mark(W3 ? W3.turn.at(+series.c) : 0);
-    const placeT = turner(app, +series.c, mark);
-    return { title: series.f, crumb: 'Shop', after: placeT, leave: () => { if (W3) W3.setNiche(0); } };
+    // the other cases stay labelled and in reach: the picture slides to a neighbour by hand, by arrow key or by its name
+    const go = (j) => { location.hash = '#/formulary/' + SERIES[j - 1].c; };
+    const placeL = F ? wallLabels(app, +series.c) : () => {};
+    const placeS = baySlider(app, +series.c, go);
+    const keys = (e) => {
+      if (e.target.closest && e.target.closest('input, textarea, select, [contenteditable]')) return;
+      const d = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -3, ArrowDown: 3 }[e.key]; if (!d || e.altKey || e.metaKey || e.ctrlKey || e.shiftKey) return;
+      const j = +series.c + d; if (j < 1 || j > 9) return;
+      e.preventDefault(); go(j);
+    };
+    document.addEventListener('keydown', keys);
+    return { title: series.f, crumb: 'Shop', after: () => { placeL(); placeS(); }, leave: () => { document.removeEventListener('keydown', keys); if (W3) W3.setNiche(0); } };
   }
   const hq = hashQuery();
   const FILTERS = [['all', 'All'], ['available', 'Available now'], ['review', 'In review'], ['library', 'Library only']].filter(([k]) => k === 'all' || (ALL.some((r) => r.status === k) && ALL.some((r) => r.status !== k)));
   let filter = FILTERS.some(([k]) => k === hq.show) ? hq.show : 'all', q = '';
-  view.innerHTML = `<div class="page shop"><header><p class="label">Shop</p><h1 class="title">The Formulary</h1><p class="lead">${ALL.length} compounds in nine Series, supplied to verified institutions for laboratory research.</p></header>
+  view.innerHTML = `<div class="page shop"><header><p class="label">Shop</p><h1 class="title">The Formulary</h1><p class="lead">${ALL.length} compounds in nine Series.</p></header>
     <div class="shop-tools">
       <div class="field"><label class="sr" for="fq">Search the shop</label><input id="fq" type="search" placeholder="Search by name, number or class" autocomplete="off"></div>
       <div class="chips" role="group" aria-label="Show"${FILTERS.length < 2 ? ' hidden' : ''}>${FILTERS.map(([k, t]) => `<button class="chip" type="button" aria-pressed="${k === filter}" data-f="${k}">${t}</button>`).join('')}</div>
@@ -390,9 +565,9 @@ export async function formulary(app, args) {
   draw();
   // the nine cases in the picture are the nine Series: each is a link, and the case of whatever is under the hand lights
   if (F) {
-    marks.innerHTML = SERIES.map((s) => `<a class="niche" href="#/formulary/${s.c}" data-n="${+s.c}" aria-label="${s.n}, ${s.f}"><span>${s.c} ${s.f}</span></a>`).join('');
-    const hot = (n, on) => { const el = $(`.niche[data-n="${n}"]`, marks); if (el) el.classList.toggle('hot', on); if (W3) W3.setNiche(on ? +n : 0); };
-    marks.addEventListener('pointerover', (e) => { const a = e.target.closest('[data-n]'); if (a && W3) W3.setNiche(+a.dataset.n); });
+    marks.innerHTML = SERIES.map((s) => nicheLink(s)).join('');
+    const hot = (n, on) => { const el = $(`.niche[data-n="${n}"]`, marks); if (el) el.classList.toggle('hot', on); if (W3) W3.setNiche(on ? +n : 0); if (on) present(W3, +n); };
+    marks.addEventListener('pointerover', (e) => { const a = e.target.closest('[data-n]'); if (a && W3) { W3.setNiche(+a.dataset.n); present(W3, +a.dataset.n); } });
     marks.addEventListener('pointerout', () => { if (W3) W3.setNiche(0); });
     out.addEventListener('pointerover', (e) => { const a = e.target.closest('[data-n]'); if (a) hot(a.dataset.n, true); });
     out.addEventListener('pointerout', (e) => { const a = e.target.closest('[data-n]'); if (a) hot(a.dataset.n, false); });
@@ -422,8 +597,8 @@ export async function record(app, args) {
   app.amb('inside');
   // its vial comes round to the front of its stand while the camera moves in
   const W3 = app.world, k = s.items.indexOf(r);
-  if (W3) { W3.setNiche(+s.c); if (k < 3) W3.turn.set(+s.c, k); }
-  await pane(app, 'record', +s.c, 'formulary', (S, F) => { const rc = nicheRect(F, +s.c); return rc ? app.fit(S, rc, 0.66) : { cx: 0.5, cy: 0.5, zoom: 1 }; }, { need: 1 }); if (!ok()) return null;
+  if (W3) { W3.setNiche(+s.c); W3.turn.set(+s.c, k); }
+  await pane(app, 'record', { i: +s.c, k }, 'formulary', (S, F) => { const rc = nicheRect(F, +s.c); return rc ? app.fit(S, rc, 0.66) : { cx: 0.5, cy: 0.5, zoom: 1 }; }, { need: 1 }); if (!ok()) return null;
   const able = canOrder(r), missing = CHECKS.filter(([k]) => !r.checks[k]).map(([, t]) => t.toLowerCase());
   // The essentials come first: what it is, which size, how many. Everything else follows in the member's own order:
   // the Compass sets it (what a useful result looks like, how much detail, whether safety leads), and "Show first" on
@@ -448,7 +623,7 @@ export async function record(app, args) {
       <label class="firstpick"><span>Show first</span><select id="first"><option value="">${cp && cp.done ? 'What my reading index says' : 'The standard order'}</option>${Object.keys(SECT).map((key) => `<option value="${key}"${m.recordFirst === key ? ' selected' : ''}>${SECT[key][0]}</option>`).join('')}</select></label></div>
     ${arrange().map((key, i) => `<details class="fold" data-k="${key}"${i < openCount ? ' open' : ''}><summary><h2>${SECT[key][0]}</h2></summary>${SECT[key][1]}</details>`).join('')}`;
   const z0 = able ? r.sizes[0] : null;
-  view.innerHTML = `<div class="page"><nav class="crumbs" aria-label="You are here"><a href="#/formulary">Shop</a><a href="#/formulary/${s.c}">${s.n} · ${s.f}</a><span aria-current="page">${r.name}</span></nav>
+  view.innerHTML = `<div class="page"><nav class="crumbs" aria-label="You are here"><a href="#/formulary">Shop</a><a href="#/formulary/${s.c}">${s.f}</a><span aria-current="page">${r.name}</span></nav>
     <div class="rec-head"><div><h1 class="title">${r.name}</h1><p class="lead dim" style="margin-top:8px"><span class="mono">${r.id}</span> · ${r.cls}, ${r.form.toLowerCase()}</p><p style="margin-top:14px">${tag(r)}</p></div>
       <img src="assets/vials/${r.id}.webp" width="180" height="300" alt="A sealed glass vial on its stand, with a printed label reading ${r.id}, ${esc(r.name)}." loading="lazy">
     ${able ? `<form class="buy" id="buy">
@@ -487,8 +662,9 @@ export async function record(app, args) {
     });
   }
   // turning the stand by hand opens the record that comes to the front
-  const placeT = turner(app, +s.c, (kk) => { if (kk !== k && s.items[kk]) app.go('#/record/' + s.items[kk].id); });
-  return { title: r.name, crumb: 'Shop', after: placeT, leave: () => { if (W3) W3.setNiche(0); } };
+  // the rack by hand: slide along it to the next vial and its record opens
+  const placeT = vialSlider(app, +s.c, k, s.items.length, (kk) => { if (kk !== k && s.items[kk]) app.go('#/record/' + s.items[kk].id); });
+  return { title: r.name, crumb: 'Shop', after: placeT, leave: () => { if (W3) { W3.setNiche(0); W3.turn.set(+s.c, -1); } } };
 }
 
 // ---------------------------------------------------------------------------------------------- order list and orders (A15)
@@ -531,7 +707,9 @@ export async function order(app) {
       const btn = $('#place', view); btn.disabled = true; btn.textContent = 'Placing your order';
       const res = await store.placeOrder(lines.map(({ r, ...l }) => ({ ...l, name: r.name })), quote(total, g('prov')), { line: g('line'), city: g('city'), postal: g('postal').toUpperCase(), prov: g('prov'), po: g('po') }, { method: PAY.method, ref: reference() });
       if (!res || res.error) { btn.disabled = false; btn.textContent = `Place order, pay by ${method().short}`; $('#place-e', view).textContent = (res && res.error) || 'The order could not be placed. Try again.'; return; }
-      if ((await notify(res.order, m)) === 'sent') store.orderSent(res.id, 'auto');
+      // live: the order is already in the PR6 database, where staff see it, so the member has nothing more to send
+      const how = (await notify(res.order, m)) === 'sent' ? 'auto' : store.remote ? 'database' : null;
+      if (how) store.orderSent(res.id, how);
       app.chrome(); app.sfx('tap'); app.go('#/orders/' + res.id);
     });
   };
@@ -565,7 +743,7 @@ export async function orders(app, args) {
       <dl class="kv pay">${P.rows.map(([k, v, what, raw]) => `<dt>${k}</dt><dd><span class="${what ? 'mono big' : ''}">${esc(v)}</span>${raw ? copy(raw, what === 'ref' ? 'order reference' : what === 'email' ? 'address' : 'amount') : ''}</dd>`).join('')}</dl>
       <ol class="steps">${P.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
       <p class="notice">We hold these items until ${fmtTime(P.due.toISOString()).replace(/\.$/, '')}. If the transfer has not arrived by then the order is released and nothing is owed.${P.split ? ` Your bank may cap one transfer at ${cad(PAY.etransfer.bankLimit)}: send it in parts, each with ${o.pay.ref} in the message.` : ''}</p>
-      ${o.pay.sent === 'auto' ? `<p class="note" style="margin-top:14px">Your order was sent to PR6 when you placed it.</p>` : `<div class="sendcopy"><p><b>One more step: send us the order.</b> It opens an email to PR6 with the order already written. Press send and you are done.</p>
+      ${store.remote || o.pay.sent === 'auto' ? `<p class="note" style="margin-top:14px">Your order was sent to PR6 when you placed it.</p>` : `<div class="sendcopy"><p><b>One more step: send us the order.</b> It opens an email to PR6 with the order already written. Press send and you are done.</p>
         <div class="actions" style="margin-top:14px"><a class="btn${o.pay.sent ? ' ghost' : ''}" id="mail" href="${mailto(o, m)}">${o.pay.sent ? 'Email it again' : 'Email the order to PR6'}</a>${o.pay.sent ? '<span class="note">Opened in your email. Thank you.</span>' : ''}</div>
         <p class="note" style="margin-top:10px">No email app on this device? Write to ${esc(PAY.notify.to)} with the reference ${o.pay.ref}.</p></div>`}</section>` : ''}
     ${o.qualifying ? `<p class="notice">This was your first qualifying order. Your metal card is ${m.card === 'active' ? 'with you' : 'being made'}, and <a href="#/nominations">five nominations</a> are open.</p>` : ''}

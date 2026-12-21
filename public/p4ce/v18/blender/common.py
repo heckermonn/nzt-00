@@ -28,18 +28,47 @@ CHALK, MIST, STEEL_BLUE, INK, ORANGE = lin("F2F3EF"), lin("CAD5DA"), lin("718B9A
 DEEP_BLUE, SKY = lin("3F668F"), lin("A5C7DB")
 
 
+GPU = bool(os.environ.get("PR6_GPU")) or "--gpu" in sys.argv     # a Mac (Metal) or any other Cycles GPU; the cloud path stays on four CPU threads
+_gpu = [None]
+
+
+def gpu():
+    """Switch Cycles' devices on once (Metal on a Mac, else OptiX / CUDA / HIP / oneAPI). False if there is none."""
+    if not GPU:
+        return False
+    if _gpu[0] is None:
+        _gpu[0] = False
+        try:
+            pr = bpy.context.preferences.addons["cycles"].preferences
+            for kind in ("METAL", "OPTIX", "CUDA", "HIP", "ONEAPI"):
+                try:
+                    pr.compute_device_type = kind
+                except Exception:
+                    continue
+                pr.get_devices_for_type(kind) if hasattr(pr, "get_devices_for_type") else pr.get_devices()
+                devs = [d for d in pr.devices if d.type == kind]
+                if devs:
+                    for d in pr.devices:
+                        d.use = d.type == kind              # the GPU alone: adding the CPU slows a bake down
+                    _gpu[0] = True; print("CYCLES GPU", kind, [d.name for d in devs], flush=True); break
+        except Exception as e:
+            print("CYCLES GPU unavailable:", e, flush=True)
+    return _gpu[0]
+
+
 def setup(res, samples, groups=(), volumes=False, bounces=8):
     bpy.ops.wm.read_factory_settings(use_empty=True)
     sc = bpy.context.scene
     sc.render.engine = "CYCLES"; cy = sc.cycles
-    cy.device = "CPU"; cy.samples = samples
-    cy.use_adaptive_sampling = True; cy.adaptive_threshold = 0.012; cy.adaptive_min_samples = 16
+    cy.device = "GPU" if gpu() else "CPU"; cy.samples = samples
+    cy.use_adaptive_sampling = True; cy.adaptive_threshold = 0.004 if GPU else 0.012; cy.adaptive_min_samples = 16
     cy.use_denoising = False
     cy.max_bounces = bounces; cy.diffuse_bounces = 4; cy.glossy_bounces = 4; cy.transmission_bounces = 8
     cy.volume_bounces = 1 if volumes else 0; cy.volume_step_rate = 4.0; cy.volume_max_steps = 192
     cy.caustics_reflective = False; cy.caustics_refractive = False; cy.blur_glossy = 1.0
     cy.sample_clamp_indirect = 6.0; cy.use_light_tree = True
-    sc.render.threads_mode = "FIXED"; sc.render.threads = 4
+    if not GPU:
+        sc.render.threads_mode = "FIXED"; sc.render.threads = 4
     sc.render.compositor_device = "CPU"
     sc.view_settings.view_transform = "Standard"
     sc.render.resolution_x = sc.render.resolution_y = res
