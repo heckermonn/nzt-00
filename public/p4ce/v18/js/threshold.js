@@ -83,6 +83,7 @@ export async function entry(app) {
     </form>
     <div class="thr-who" id="thr-who" aria-live="polite"><p class="nm"></p><p class="mn"></p></div>
     <section class="thr-app" id="thr-app" aria-live="polite"></section>
+    <div class="thr-carry" id="thr-carry" aria-hidden="true"></div>
     <button class="thr-skip" type="button" id="thr-skip">Skip</button>
     <div class="thr-foot"><a href="#/sign-in">Member sign-in</a><button type="button" id="thr-snd" aria-pressed="true">Sound on</button></div>`;
   document.body.appendChild(host); document.body.classList.add('thr-on');
@@ -153,6 +154,35 @@ export async function entry(app) {
     app.go(resume(r.inv));
   }
 
+  // ---- the insignia that comes with you: the light in the brand lifts off the door, turns to ink on the white and
+  // settles as the seal at the head of the application
+  const carry = $('#thr-carry', host);
+  let cr = null;
+  const paintCarry = (r, glow, inkK, o) => {
+    const c = (a, b) => Math.round(lerp(a, b, inkK));
+    carry.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.w}px;opacity:${o};color:rgb(${c(255, 23)},${c(253, 28)},${c(248, 31)});`
+      + (glow > 0.01 ? `filter:drop-shadow(0 0 ${(glow * 3).toFixed(1)}px rgba(255,250,240,${glow.toFixed(2)})) drop-shadow(0 0 ${(glow * 18).toFixed(1)}px rgba(255,240,215,${(glow * 0.9).toFixed(2)}))` : '');
+  };
+  // where the brand sits on screen, with the camera as it is (the door's face, the sign's centre and size)
+  const brandRect = () => {
+    const F = 0.95 * Math.min(innerWidth * 1.25, innerHeight), cx = 0 - s.cam[0], cy = 0.2 - s.cam[1], cz = -0.038 - s.cam[2], w = 2 * 0.34 * F / cz;
+    return { x: innerWidth / 2 + F * cx / cz - w / 2, y: innerHeight / 2 - F * cy / cz - w / 2, w };
+  };
+  const smooth = (a, b, k) => { const x = Math.min(1, Math.max(0, (k - a) / (b - a))); return x * x * (3 - 2 * x); };
+  function land(seal) {
+    if (!cr || !seal) return;
+    const from = cr; cr = null;
+    seal.style.visibility = 'hidden';
+    const r = seal.getBoundingClientRect(), to = { x: r.left, y: r.top, w: r.width };
+    const e4 = (k) => 1 - Math.pow(1 - k, 4);
+    tween(1.25, (k) => {
+      // it travels on a slight curve, as if set down by hand
+      const b = Math.sin(k * Math.PI) * 0.06 * innerHeight;
+      paintCarry({ x: lerp(from.x, to.x, k), y: lerp(from.y, to.y, k) - b, w: lerp(from.w, to.w, k) }, 0, 1, 1);
+      if (k >= 1) { seal.style.visibility = ''; carry.style.opacity = 0; }
+    }, e4);
+  }
+
   // ---- the sequence
   const who = $('#thr-who', host);
   const showWho = async (sym, sec) => {
@@ -196,28 +226,41 @@ export async function entry(app) {
     await showWho(sym, 2.4); if (!alive()) return;
     // light comes through the brand and round the edges; then the door swings open on it, and you go through
     SND.chime();
+    const r0 = brandRect(); cr = r0; carry.innerHTML = glyph(sym);
+    tween(1.4, (k) => paintCarry(r0, k, 0, smooth(0.35, 1, k)), (k) => k);
     await to({ leak: 1 }, 1.4, io); if (!alive()) return;
     const c1 = [...s.cam];
     SND.air(3.4);
     to({ open: 1.45 }, 2.6, io); to({ rays: 1 }, 2.0, io);
+    // the light stays where the brand was as the door swings away, comes towards you, and as the white takes the room
+    // it is left as ink
+    const mid = { x: innerWidth / 2, y: innerHeight * 0.46 };
+    tween(3.8, (k) => {
+      const g = 1 + 0.32 * io(k), w = r0.w * g, cx = lerp(r0.x + r0.w / 2, mid.x, io(k) * 0.6), cy = lerp(r0.y + r0.w / 2, mid.y, io(k) * 0.6);
+      const ink = smooth(0.25, 0.9, s.light);
+      cr = { x: cx - w / 2, y: cy - w / 2, w };
+      paintCarry(cr, 1 - ink, ink, 1);
+    }, (k) => k);
     await wait(1.1); if (!alive()) return;
     tween(2.5, (k) => { s.cam = [c1[0], lerp(c1[1], 0, k), lerp(c1[2], 0.5, k * k * k)]; }, (k) => k);
-    await wait(2.0); if (!alive()) return;
-    await to({ light: 1 }, 0.7, out3); if (!alive()) return;
+    // the white takes the room before the camera reaches the frame, so you go through light, not through the jamb
+    await wait(1.25); if (!alive()) return;
+    await to({ light: 1 }, 1.2, (k) => k * k * (3 - 2 * k)); if (!alive()) return;
     application(inv);
   }
   skipB.addEventListener('click', async () => {
     if (phase !== 'run') return; skipping = true;
     for (const tw of [...tweens]) { tw.fn(1); tweens.delete(tw); tw.res(); }
     const inv = store.invitation(); admit(); Object.assign(s, { light: 1, ironA: 0, flash: 0, smoke: 0, ember: -1 });
-    who.classList.remove('on'); application(inv);
+    who.classList.remove('on'); cr = null; carry.style.opacity = 0; application(inv);
   });
 
   // ---- the application, on the white beyond the door
   let done = false;
   function application(inv) {
     if (done) return; done = true; phase = 'app'; skipping = false; skipB.classList.remove('on');
-    applicationForm(app, $('#thr-app', host), inv, alive);
+    const seal = applicationForm(app, $('#thr-app', host), inv, alive);
+    if (cr) land(seal); else carry.style.opacity = 0;
   }
 
   // ---- the frame
@@ -261,9 +304,15 @@ function applicationForm(app, box, inv, alive) {
   const a = { name: '', email: '', inst: '', setting: '', use: '', password: '', agree: false };
   const steps = ['name', 'email', 'inst', 'use', 'password', 'agree'];
   let i = 0, sending = false;
+  // the seal stays put from question to question; a hairline closes round it as the application is completed
+  box.innerHTML = `<div class="thr-head"><div class="sealbox">${glyph(inv.symbol, 'seal')}<svg class="ring" viewBox="0 0 100 100" aria-hidden="true"><circle class="bg" cx="50" cy="50" r="48"/><circle class="fg" cx="50" cy="50" r="48" pathLength="1"/></svg></div><p class="step"></p></div><div class="thr-body"></div>`;
+  const sealbox = $('.sealbox', box), ring = $('.ring .fg', box), stepT = $('.step', box), slot = $('.thr-body', box);
+  const progress = (f) => { ring.style.strokeDashoffset = String(1 - f); };
+  progress(0);
   const paint = () => {
     const st = steps[i];
-    const head = `${glyph(inv.symbol, 'seal')}<p class="step">${i + 1} / ${steps.length}</p>`;
+    stepT.textContent = `${i + 1} / ${steps.length}`;
+    requestAnimationFrame(() => progress(i / steps.length));
     const back = i ? '<button type="button" class="bk" id="ta-bk">Back</button>' : '';
     let body = '';
     if (st === 'name') body = `<h2>Your name.</h2><label class="sr" for="ta-v">Full name</label><input id="ta-v" type="text" autocomplete="name" value="${esc(a.name)}">`;
@@ -278,7 +327,7 @@ function applicationForm(app, box, inv, alive) {
     if (st === 'agree') body = `<h2>One statement, then it is sent.</h2><label class="check"><input type="checkbox" id="ta-v" ${a.agree ? 'checked' : ''}><span>I am of age and can order for ${esc(a.inst || 'this institution')}, in Canada. The materials are for laboratory research only: not for use in people or animals, and not for resale. I agree to the application terms and the privacy notice.</span></label>
       <details class="more"><summary>Privacy notice</summary><p class="note">We use your name, work email and institution to verify this application and to write to you about it. We may contact the institution to confirm them. You can ask to see, correct or delete what we hold at any time through Support.</p></details>
       <p class="note">A person verifies every application. Department, role and a reference are asked only if the reviewer needs them.</p>`;
-    box.innerHTML = `${head}<form id="ta-f" novalidate>${body}<p class="err" id="ta-er" role="alert"></p><div class="row"><button class="go" type="submit" id="ta-go">${st === 'agree' ? 'Submit application' : 'Continue'}</button>${back}</div></form>`;
+    slot.innerHTML = `<form id="ta-f" novalidate>${body}<p class="err" id="ta-er" role="alert"></p><div class="row"><button class="go" type="submit" id="ta-go">${st === 'agree' ? 'Submit application' : 'Continue'}</button>${back}</div></form>`;
     box.classList.add('on');
     const v = $('#ta-v', box); if (v && v.type !== 'checkbox') v.focus({ preventScroll: true });
     $$('.chip', box).forEach((b) => b.addEventListener('click', () => { a.setting = b.textContent; $$('.chip', box).forEach((x) => x.setAttribute('aria-pressed', x === b)); v.focus(); }));
@@ -306,9 +355,14 @@ function applicationForm(app, box, inv, alive) {
     sending = false;
     if (!alive()) return;
     if (!r.ok) { go.disabled = false; go.textContent = 'Submit application'; er.textContent = r.message || 'The application could not be sent. Try again.'; return; }
+    // the ring closes and the seal is pressed once, then on to the status page
+    progress(1); sealbox.classList.add('sealed');
+    await new Promise((r) => setTimeout(r, 1100));
+    if (!alive()) return;
     app.proto(); app.go('#/status');
   };
   paint();
+  return $('.seal', box);
 }
 
 /** '#/apply': an invitation that has already passed the door (a returning visitor) goes straight to the questions. */
