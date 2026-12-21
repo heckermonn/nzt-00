@@ -79,8 +79,10 @@ export function words(error) {
   if (/invitation only|cannot be used|Database error saving new user/i.test(msg)) return 'This invitation can no longer be used to apply.';
   if (/incomplete/i.test(msg)) return 'Something on the application is missing. Check each field and try again.';
   if (/password/i.test(msg) && /weak|short|characters|pwned|leaked/i.test(msg)) return 'Choose a longer or less common password.';
+  if (/Email address .* is invalid|email_address_invalid/i.test(msg)) return 'We could not send mail to that address. Check it for typos, or use another work address.';
+  if (/sending confirmation|not authori[sz]ed/i.test(msg)) return 'We could not send the confirmation email just now. Try again later, or ask a question through Help.';
   if (/rate limit|too many/i.test(msg)) return 'Too many attempts. Wait a few minutes and try again.';
   if (/Email not confirmed/i.test(msg)) return 'Confirm your email first: open the link we sent you, then sign in.';
   if (/Failed to fetch|NetworkError|load the database/i.test(msg)) return 'We could not reach PR6. Check your connection and try again.';
-  return msg ? msg.replace(/^PR6: /, '').replace(/^./, (c) => c.toUpperCase()) + '.' : 'Something went wrong. Try again.';
+  return msg ? msg.replace(/^PR6: /, '').replace(/\.?$/, '.').replace(/^./, (c) => c.toUpperCase()) : 'Something went wrong. Try again.';
 }

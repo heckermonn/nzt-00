@@ -707,7 +707,9 @@ export async function order(app) {
       const btn = $('#place', view); btn.disabled = true; btn.textContent = 'Placing your order';
       const res = await store.placeOrder(lines.map(({ r, ...l }) => ({ ...l, name: r.name })), quote(total, g('prov')), { line: g('line'), city: g('city'), postal: g('postal').toUpperCase(), prov: g('prov'), po: g('po') }, { method: PAY.method, ref: reference() });
       if (!res || res.error) { btn.disabled = false; btn.textContent = `Place order, pay by ${method().short}`; $('#place-e', view).textContent = (res && res.error) || 'The order could not be placed. Try again.'; return; }
-      if ((await notify(res.order, m)) === 'sent') store.orderSent(res.id, 'auto');
+      // live: the order is already in the PR6 database, where staff see it, so the member has nothing more to send
+      const how = (await notify(res.order, m)) === 'sent' ? 'auto' : store.remote ? 'database' : null;
+      if (how) store.orderSent(res.id, how);
       app.chrome(); app.sfx('tap'); app.go('#/orders/' + res.id);
     });
   };
@@ -741,7 +743,7 @@ export async function orders(app, args) {
       <dl class="kv pay">${P.rows.map(([k, v, what, raw]) => `<dt>${k}</dt><dd><span class="${what ? 'mono big' : ''}">${esc(v)}</span>${raw ? copy(raw, what === 'ref' ? 'order reference' : what === 'email' ? 'address' : 'amount') : ''}</dd>`).join('')}</dl>
       <ol class="steps">${P.steps.map((t) => `<li>${esc(t)}</li>`).join('')}</ol>
       <p class="notice">We hold these items until ${fmtTime(P.due.toISOString()).replace(/\.$/, '')}. If the transfer has not arrived by then the order is released and nothing is owed.${P.split ? ` Your bank may cap one transfer at ${cad(PAY.etransfer.bankLimit)}: send it in parts, each with ${o.pay.ref} in the message.` : ''}</p>
-      ${o.pay.sent === 'auto' ? `<p class="note" style="margin-top:14px">Your order was sent to PR6 when you placed it.</p>` : `<div class="sendcopy"><p><b>One more step: send us the order.</b> It opens an email to PR6 with the order already written. Press send and you are done.</p>
+      ${store.remote || o.pay.sent === 'auto' ? `<p class="note" style="margin-top:14px">Your order was sent to PR6 when you placed it.</p>` : `<div class="sendcopy"><p><b>One more step: send us the order.</b> It opens an email to PR6 with the order already written. Press send and you are done.</p>
         <div class="actions" style="margin-top:14px"><a class="btn${o.pay.sent ? ' ghost' : ''}" id="mail" href="${mailto(o, m)}">${o.pay.sent ? 'Email it again' : 'Email the order to PR6'}</a>${o.pay.sent ? '<span class="note">Opened in your email. Thank you.</span>' : ''}</div>
         <p class="note" style="margin-top:10px">No email app on this device? Write to ${esc(PAY.notify.to)} with the reference ${o.pay.ref}.</p></div>`}</section>` : ''}
     ${o.qualifying ? `<p class="notice">This was your first qualifying order. Your metal card is ${m.card === 'active' ? 'with you' : 'being made'}, and <a href="#/nominations">five nominations</a> are open.</p>` : ''}
