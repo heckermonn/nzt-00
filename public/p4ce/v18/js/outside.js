@@ -9,7 +9,7 @@ import { $, $$, esc, ease, lerpView, fmtDate, fmtTime, field, setErr } from './u
 
 export function resume(inv) {
   if (!inv) return '#/';
-  return { issued: '#/alley', validated: '#/alley', door: '#/keeper', keeper: '#/apply', applied: '#/status', approved: '#/offer' }[inv.state] || '#/';
+  return { issued: '#/', validated: '#/', door: '#/apply', keeper: '#/apply', applied: '#/status', approved: '#/offer' }[inv.state] || '#/';   // the threshold (threshold.js) replaced the alley
 }
 const alleyLight = (S) => { S.rain = 0.9; S.vig = 0.7; S.grain = 0.04; S.expo = 0.82; S.weights.holo = 0; };
 const frontView = (app) => (S) => (app.narrow() ? { cx: 0.5, cy: 0.8, zoom: 1 } : { cx: 0.36, cy: 0.56, zoom: 1.05 });
@@ -399,9 +399,8 @@ export async function status(app) {
   if (store.member()) { app.go('#/atrium'); return null; }
   if (!a || !['applied', 'approved'].includes(inv.state)) { app.go(resume(inv)); return null; }
   if (a.status === 'approved') { app.go('#/offer'); return null; }
-  app.amb('city');
-  if (app.world) app.world.setDoors(store.doors());
-  await doorPane(app, inv); if (!ok()) return null;
+  app.amb('none');
+  await app.scene({ layout: 'off', theme: 'inside' }); if (!ok()) return null;
   const declined = a.status === 'declined';
   const live = store.remote, signed = live && await store.signedIn();
   if (!ok()) return null;
@@ -416,8 +415,8 @@ export async function status(app) {
       <h1 class="title">${declined ? 'Not approved at this time.' : 'Your institution is being verified.'}</h1>
       <p class="lead">${declined
     ? 'The reviewer could not confirm the institution or one of the eligibility criteria. It is a decision about this application, not about you.'
-    : 'A person confirms the institution, your role there and the research described, and may write to the contact you named. The Formulary and its prices stay closed until that is done. We aim to answer within about 14 days.'}</p></header>
-    ${a.inst ? `<section><h2>Institution on this application</h2><dl class="kv"><dt>Institution</dt><dd>${esc(a.inst.name)}<span class="note">${esc(a.inst.type)}</span></dd><dt>Department</dt><dd>${esc(a.inst.dept)}</dd><dt>Role</dt><dd>${esc(a.inst.role)}</dd><dt>Website</dt><dd>${esc(a.inst.site)}</dd><dt>Confirming contact</dt><dd>${esc(a.inst.ref)}</dd><dt>Research</dt><dd>${esc(a.inst.use)}</dd><dt>Verification</dt><dd>${declined ? 'Not confirmed' : 'In progress'}</dd></dl></section>` : ''}
+    : 'A person confirms the institution and the research described, and may write to you or to the institution with a question. The Formulary and its prices stay closed until that is done. We aim to answer within about 14 days.'}</p></header>
+    ${a.inst ? `<section><h2>Institution on this application</h2><dl class="kv"><dt>Institution</dt><dd>${esc(a.inst.name)}${a.inst.type ? `<span class="note">${esc(a.inst.type)}</span>` : ''}</dd>${[['Department', a.inst.dept], ['Role', a.inst.role], ['Website', a.inst.site], ['Confirming contact', a.inst.ref]].filter((x) => x[1]).map((x) => `<dt>${x[0]}</dt><dd>${esc(x[1])}</dd>`).join('')}<dt>Research</dt><dd>${esc(a.inst.use)}</dd><dt>Verification</dt><dd>${declined ? 'Not confirmed' : 'In progress'}</dd></dl></section>` : ''}
     ${confirm}
     ${declined ? `<p class="notice">If something we relied on is wrong, say so and a different reviewer will look again. <a href="#/support">Ask for a correction</a>.</p>` : ''}
     <section><h2>Record</h2><ul class="rows">${a.updates.slice().reverse().map((u) => `<li><div class="row plain"><span class="t" style="font-size:var(--s3)">${esc(u.what)}</span><span class="m">${fmtTime(u.t)}</span></div></li>`).join('')}</ul>

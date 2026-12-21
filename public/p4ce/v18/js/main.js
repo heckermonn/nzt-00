@@ -11,6 +11,7 @@ import { $, $$, esc, ease, lerpView } from './ui.js';
 import { ALL, SERIES, DISPATCHES, statusOf } from './catalog.js';
 import { ORDER_STATE, DESC } from './institution.js';
 import * as OUT from './outside.js';
+import * as THR from './threshold.js';
 import * as IN from './inside.js';
 import { passage } from './film.js';
 import { txMode, txChip, EASE } from './tx.js';
@@ -195,7 +196,8 @@ app.place = (el, name, inset = 0) => {
 
 // ------------------------------------------------------------------ routes
 const ROUTES = {
-  '': { v: OUT.entry }, alley: { v: OUT.alley, inv: 1 }, keeper: { v: OUT.keeper, inv: 1 }, apply: { v: OUT.apply, inv: 1 },
+  // the threshold replaced the alley, its doors and the Keeper; old links to them land on the threshold
+  '': { v: THR.entry }, alley: { v: (app) => { app.go('#/'); return null; } }, keeper: { v: (app) => { app.go('#/'); return null; } }, apply: { v: THR.apply, inv: 1 },
   status: { v: OUT.status, inv: 1 }, offer: { v: OUT.offer, inv: 1 }, 'sign-in': { v: OUT.signIn }, support: { v: IN.support },
   passage: { v: passage, m: 1 }, atrium: { v: IN.atrium, m: 1 }, compass: { v: IN.compass, m: 1 }, formulary: { v: IN.formulary, m: 1 },
   record: { v: IN.record, m: 1 }, archive: { v: IN.archive, m: 1 }, dispatches: { v: IN.dispatches, m: 1 }, orders: { v: IN.orders, m: 1 },
