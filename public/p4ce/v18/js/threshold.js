@@ -20,12 +20,14 @@ const norm = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const fmt = (s) => (s.length > 4 ? s.slice(0, 4) + ' ' + s.slice(4) : s);
 const lerp = (a, b, k) => a + (b - a) * k;
 const io = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+const SET = -0.0495;                 // how far the iron is driven in: just into the face
+const IRON = [28, 34, 37];           // cooled iron as the picture draws it, so the hand-over does not show
 const out3 = (k) => 1 - Math.pow(1 - k, 3);
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ------------------------------------------------------------------------------------------------ the picture
-const U = ['uRes', 'uC', 'uT', 'uLight', 'uSdf', 'uCam', 'uF', 'uYaw', 'uDim', 'uScan', 'uGhost', 'uIron', 'uLift', 'uHeat', 'uBrand', 'uBurn', 'uSmoke', 'uFlash', 'uWave', 'uEmber', 'uLeak', 'uOpenA', 'uIronA', 'uRays', 'uSpk', 'uSpkT'];
-const fresh = () => ({ yaw: 0, dim: 0, scan: 0, ghost: 0, key: 0, iron: 0, lift: 0.9, heat: 0, brand: 0, burn: 0, smoke: 0, flash: 0, wave: 0, ember: -1, leak: 0, open: 0, ironA: 0, rays: 0, light: 0, shake: 0, cam: [0, 0.05, -4.7] });
+const U = ['uRes', 'uC', 'uT', 'uLight', 'uSdf', 'uCam', 'uF', 'uYaw', 'uDim', 'uScan', 'uGhost', 'uIron', 'uLift', 'uHeat', 'uSet', 'uBrand', 'uBurn', 'uSmoke', 'uFlash', 'uWave', 'uEmber', 'uLeak', 'uOpenA', 'uIronA', 'uRays', 'uSpk', 'uSpkT'];
+const fresh = () => ({ yaw: 0, dim: 0, scan: 0, ghost: 0, key: 0, iron: 0, lift: 0.9, heat: 0, brand: 0, set: 0, burn: 0, smoke: 0, flash: 0, wave: 0, ember: -1, leak: 0, open: 0, ironA: 0, rays: 0, light: 0, shake: 0, cam: [0, 0.05, -4.7] });
 function createPicture(host) {
   const cv = document.createElement('canvas'); cv.className = 'thr-gl'; cv.setAttribute('aria-hidden', 'true'); host.prepend(cv);
   const gl = cv.getContext('webgl2', { antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
@@ -55,7 +57,7 @@ function createPicture(host) {
       const k = s.shake, c = s.cam;
       gl.uniform3f(u.uCam, c[0] + Math.sin(t * 83) * 0.02 * k, c[1] + Math.cos(t * 71) * 0.02 * k, c[2]);
       gl.uniform1f(u.uF, 0.95 * Math.min(W * 1.25, H) * dpr);
-      for (const [n, v] of [['uLight', s.light], ['uYaw', s.yaw], ['uDim', s.dim], ['uScan', s.scan], ['uGhost', s.ghost], ['uIron', s.iron], ['uLift', s.lift], ['uHeat', s.heat], ['uBrand', s.brand], ['uBurn', s.burn], ['uSmoke', s.smoke], ['uFlash', s.flash], ['uWave', s.wave], ['uEmber', s.ember], ['uLeak', s.leak], ['uOpenA', s.open], ['uIronA', s.ironA], ['uRays', s.rays]]) gl.uniform1f(u[n], v);
+      for (const [n, v] of [['uLight', s.light], ['uYaw', s.yaw], ['uDim', s.dim], ['uScan', s.scan], ['uGhost', s.ghost], ['uIron', s.iron], ['uLift', s.lift], ['uHeat', s.heat], ['uSet', s.set], ['uBrand', s.brand], ['uBurn', s.burn], ['uSmoke', s.smoke], ['uFlash', s.flash], ['uWave', s.wave], ['uEmber', s.ember], ['uLeak', s.leak], ['uOpenA', s.open], ['uIronA', s.ironA], ['uRays', s.rays]]) gl.uniform1f(u[n], v);
       if (s.ember >= 0 && s.ember < 2.2) { sparksAt(s.ember, c, s.yaw, 0.95 * Math.min(W * 1.25, H) * dpr, cv.width, cv.height, seg, spk); gl.uniform4fv(u.uSpk, seg); gl.uniform2fv(u.uSpkT, spk); }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
@@ -156,18 +158,18 @@ export async function entry(app) {
     app.go(resume(r.inv));
   }
 
-  // ---- the insignia that comes with you: the light in the brand lifts off the door, turns to ink on the white and
+  // ---- the insignia that comes with you: black iron lifts off the door, is ink by the time the room is white, and
   // settles as the seal at the head of the application
   const carry = $('#thr-carry', host);
   let cr = null;
   const paintCarry = (r, glow, inkK, o) => {
     const c = (a, b) => Math.round(lerp(a, b, inkK));
-    carry.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.w}px;opacity:${o};color:rgb(${c(255, 23)},${c(253, 28)},${c(248, 31)});`
+    carry.style.cssText = `left:${r.x}px;top:${r.y}px;width:${r.w}px;height:${r.w}px;opacity:${o};color:rgb(${c(IRON[0], 23)},${c(IRON[1], 28)},${c(IRON[2], 31)});`
       + (glow > 0.01 ? `filter:drop-shadow(0 0 ${(glow * 3).toFixed(1)}px rgba(255,250,240,${glow.toFixed(2)})) drop-shadow(0 0 ${(glow * 18).toFixed(1)}px rgba(255,240,215,${(glow * 0.9).toFixed(2)}))` : '');
   };
   // where the brand sits on screen, with the camera as it is (the door's face, the sign's centre and size)
   const brandRect = () => {
-    const F = 0.95 * Math.min(innerWidth * 1.25, innerHeight), cx = 0 - s.cam[0], cy = 0.2 - s.cam[1], cz = -0.038 - s.cam[2], w = 2 * 0.34 * F / cz;
+    const F = 0.95 * Math.min(innerWidth * 1.25, innerHeight), cx = 0 - s.cam[0], cy = 0.2 - s.cam[1], cz = -0.044 - s.cam[2], w = 2 * 0.34 * F / cz;
     return { x: innerWidth / 2 + F * cx / cz - w / 2, y: innerHeight / 2 - F * cy / cz - w / 2, w };
   };
   const smooth = (a, b, k) => { const x = Math.min(1, Math.max(0, (k - a) / (b - a))); return x * x * (3 - 2 * x); };
@@ -195,6 +197,7 @@ export async function entry(app) {
   // question is no longer asked
   const admit = () => { if (store.lock()) store.clearLock(); const inv = store.invitation(); if (inv.state === 'validated') store.chooseDoor(inv.side); store.keeperAnswer(null); };
   async function run(inv) {
+    const alive = () => !dead && ok() && phase === 'run';                              // Skip ends it here, wherever it had got to
     phase = 'run'; code.blur(); form.classList.add('gone');
     const sym = inv.symbol;
     if (G) G.sign(sym);
@@ -217,32 +220,35 @@ export async function entry(app) {
     await to({ heat: 1 }, 1.2, (k) => k * k); if (!alive()) return;
     await wait(0.3); if (!alive()) return;
     // and strikes
-    await to({ lift: 0 }, 0.18, (k) => k * k * k); if (!alive()) return;
+    await to({ lift: SET }, 0.2, (k) => k * k * k); if (!alive()) return;
     SND.brand(); admit();
-    Object.assign(s, { brand: 1, burn: 1, shake: 1, flash: 0.75, ember: 0 });
+    Object.assign(s, { brand: 1, set: 1, ironA: 0, burn: 1, shake: 1, flash: 0.75, ember: 0 });
     to({ flash: 0 }, 0.6, out3); to({ wave: 1 }, 1.6, out3); to({ smoke: 1 }, 0.4, out3);
     await wait(0.45); if (!alive()) return;
-    to({ lift: 0.7, ironA: 0, heat: 0 }, 0.9, io);
+    // the insignia does not go away again: it has been driven into the door, flush with it, and it cools there
+    // from white through orange to black iron while its name is read
+    to({ heat: 0 }, 2.8, (k) => 1 - Math.pow(1 - k, 1.6));
     to({ burn: 0 }, 3.0, (k) => 1 - Math.pow(1 - k, 2)); to({ smoke: 0 }, 3.6, io);
     await wait(0.8); if (!alive()) return;
     await showWho(sym, 2.4); if (!alive()) return;
-    // light comes through the brand and round the edges; then the door swings open on it, and you go through
+    // light comes round the edges of the door and of the insignia, which stands black against it. As the latch gives, the
+    // insignia comes free: it stays with you, facing you, while the door swings away with its lit print
     SND.chime();
     const r0 = brandRect(); cr = r0; carry.innerHTML = glyph(sym);
-    tween(1.4, (k) => paintCarry(r0, k, 0, smooth(0.35, 1, k)), (k) => k);
     await to({ leak: 1 }, 1.4, io); if (!alive()) return;
+    await tween(0.35, (k) => paintCarry(r0, 0.5 * k, 0, k), (k) => k); if (!alive()) return;
+    s.set = 0;
     await to({ open: 0.05 }, 0.32, out3); if (!alive()) return;                       // the latch gives; a breath; then it swings
     const c1 = [...s.cam];
     SND.air(3.4);
     to({ open: 1.45 }, 2.6, io); to({ rays: 1 }, 2.0, io);
-    // the light stays where the brand was as the door swings away, comes towards you, and as the white takes the room
-    // it is left as ink
+    // it comes a little towards you as the light takes the room, never out of sight
     const mid = { x: innerWidth / 2, y: innerHeight * 0.46 };
     tween(3.8, (k) => {
       const g = 1 + 0.32 * io(k), w = r0.w * g, cx = lerp(r0.x + r0.w / 2, mid.x, io(k) * 0.6), cy = lerp(r0.y + r0.w / 2, mid.y, io(k) * 0.6);
-      const ink = smooth(0.25, 0.9, s.light);
+      const ink = smooth(0, 0.35, k);
       cr = { x: cx - w / 2, y: cy - w / 2, w };
-      paintCarry(cr, 1 - ink, ink, 1);
+      paintCarry(cr, 0.5 * (1 - s.light), ink, 1);
     }, (k) => k);
     await wait(1.1); if (!alive()) return;
     tween(2.5, (k) => { s.cam = [c1[0], lerp(c1[1], 0, k), lerp(c1[2], 0.5, k * k * k)]; }, (k) => k);
@@ -254,7 +260,7 @@ export async function entry(app) {
   skipB.addEventListener('click', async () => {
     if (phase !== 'run') return; skipping = true;
     for (const tw of [...tweens]) { tw.fn(1); tweens.delete(tw); tw.res(); }
-    const inv = store.invitation(); admit(); Object.assign(s, { light: 1, ironA: 0, flash: 0, smoke: 0, ember: -1 });
+    const inv = store.invitation(); admit(); Object.assign(s, { light: 1, ironA: 0, set: 0, flash: 0, smoke: 0, ember: -1 });
     who.classList.remove('on'); cr = null; carry.style.opacity = 0; application(inv);
   });
 

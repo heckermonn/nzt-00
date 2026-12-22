@@ -40,7 +40,7 @@ export const FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes, uC; uniform float uT, uLight;
 uniform sampler2D uSdf;
-uniform vec4 uSpk[56]; uniform vec2 uSpkT[56]; uniform vec3 uCam; uniform float uF, uYaw, uDim, uScan, uGhost, uIron, uLift, uHeat, uBrand, uBurn, uSmoke, uFlash, uWave, uEmber, uLeak, uOpenA, uIronA, uRays;
+uniform vec4 uSpk[56]; uniform vec2 uSpkT[56]; uniform vec3 uCam; uniform float uF, uYaw, uDim, uScan, uGhost, uIron, uLift, uHeat, uBrand, uSet, uBurn, uSmoke, uFlash, uWave, uEmber, uLeak, uOpenA, uIronA, uRays;
 out vec4 o;
 const vec3 CHALK = vec3(.949, .953, .937), MIST = vec3(.792, .835, .855), INK = vec3(.09, .11, .122), SKY = vec3(.647, .78, .859);
 // the door and its frame, in metres: the door stands on the floor at y = -1.1, its face toward you at z = -DH.z
@@ -86,7 +86,7 @@ float fitD(vec3 l) {
 float doorD(vec3 p) {
   vec3 l = toL(p);
   float d = box(l, DH, .005);
-  if (uBrand > 0. && l.z < -DH.z + .03) {
+  if (uBrand > uSet && l.z < -DH.z + .03) {                                    // while the iron is still in it, the cut is full
     vec2 q = (l.xy - SC) / SS;
     if (abs(q.x) < 1.15 && abs(q.y) < 1.15) {
       float g = max(sig(q) * SS * .9, abs(l.z + DH.z) - .011 * uBrand);       // the brand, cut about a centimetre deep
@@ -136,7 +136,7 @@ bool march(vec3 ro, vec3 rd, int N, out float t, out float id) {
 float shadow(vec3 p, vec3 l) {
   float r = 1., s = .01;
   for (int i = 0; i < 22; i++) { float id; float d = map(p + l * s, id); if (id < 2.8 && (p + l * s).y > scanH()) d = max(d, .05);
-    if (id < 2.8) r = min(r, 9. * d / s);
+    if (id < 2.8) r = min(r, max(9. * d / s, smoothstep(.07, .13, d)));   // beyond that the scene only reports a safe step, not a distance
     s += clamp(d, .01, .2); if (r < .01 || s > 3.) break; }
   return clamp(r, 0., 1.);
 }
@@ -146,9 +146,9 @@ float ironSh(vec3 l) {
   if (uIronA < .01) return 1.;
   vec2 q = (l.xy - SC - vec2(.10, -.15) * uLift) / SS; float b = .035 + .55 * uLift;
   float s = sig(q);
-  return 1. - uIronA * smoothstep(.2, 1., uIron) * mix(.62, .10, smoothstep(0., .7, uLift)) * (1. - smoothstep(-b * .4, b, s));
+  return 1. - uIronA * smoothstep(.2, 1., uIron) * step(-.03, uLift) * mix(.62, .10, smoothstep(0., .7, uLift)) * (1. - smoothstep(-b * .4, b, s));
 }
-float ao(vec3 p, vec3 n) { float a = 0., w = 1.; for (int i = 1; i <= 4; i++) { float h = .012 * float(i * i); a += w * (h - mapS(p + n * h)); w *= .6; } return clamp(1. - a * 6., 0., 1.); }
+float ao(vec3 p, vec3 n) { float a = 0., w = 1.; for (int i = 1; i <= 4; i++) { float h = .008 * float(i * i); a += w * (h - mapS(p + n * h)); w *= .6; } return clamp(1. - a * 9., 0., 1.); }
 // a soft studio all round: what the lacquer and the floor reflect
 vec3 studio(vec3 r) {
   vec3 c = mix(mix(MIST * .82, CHALK, smoothstep(-.3, .3, r.y)), vec3(1.02), smoothstep(.3, .95, r.y));
@@ -183,7 +183,7 @@ vec3 shade(vec3 p, vec3 rd, float id, out vec3 n) {
   }
   if (id > 2.8) {
     // the iron: forged dark steel, glowing as it heats, hottest along its edges
-    vec2 q = (p.xy - SC) / SS; float s = sig(q);
+    vec2 q = (l.xy - SC) / SS; float s = sig(q);
     vec3 alb = INK * 1.1 + .03 * fbm(q * 30.);
     col = alb * (.35 * amb + 1.1 * dif) + studio(r) * mix(.12, .7, fr) * a;
     vec3 hc = mix(vec3(.9, .2, .03), vec3(1.05, .92, .74), uHeat * uHeat);
@@ -213,10 +213,21 @@ vec3 shade(vec3 p, vec3 rd, float id, out vec3 n) {
     float g = smoothstep(.006, -.006, s) * uBrand * step(l.z, -DH.z + .02);
     float scorch = smoothstep(.12, 0., s) * (1. - g) * uBrand * step(l.z, -DH.z + .002);
     col = mix(col, col * vec3(.82, .78, .74), scorch * .55 * (.6 + .4 * fbm(q * 9.)));
-    col = mix(col, mix(INK * 1.2, vec3(.2, .15, .12), .45) * (.75 + .5 * fbm(q * 16.)) * (.6 + .4 * dif + .2), g * .95);
+    col = mix(col, mix(INK * 1.2, vec3(.2, .15, .12), .45) * (.75 + .5 * fbm(q * 16.)) * (.6 + .4 * dif + .2), g * .95 * (1. - .8 * uLeak));
     vec3 hot = mix(vec3(1., .32, .05), vec3(1., .86, .6), uBurn * uBurn);
     col += hot * uBurn * (g * 1.6 + scorch * .3 * uBurn);
     col += vec3(1., .98, .95) * uLeak * (g * 1.5 + .5 * smoothstep(.14, 0., s) * (1. - g) * step(l.z, -DH.z + .002));
+    if (uSet > 0. && l.z < -DH.z + .002) {
+      // the iron itself, driven in flush: drawn on the face so its edge is as sharp as print, with a narrow bevel that
+      // takes the light. It cools from white through orange to black; the bevel dies away as the light comes round it
+      float pw = length(p - RO) / uF / SS; vec2 e = vec2(.012, 0.);
+      vec2 sl = vec2(sig(q + e.xy) - sig(q - e.xy), sig(q + e.yx) - sig(q - e.yx)) / .024;
+      float bev = smoothstep(-.035, -.005, s) * dot(sl, normalize(vec2(-.55, .8))) * (1. - uLeak);
+      vec3 ir = INK * (1.25 + .5 * (fbm(q * 30.) - .5) * (1. - uLeak)) + vec3(.16, .17, .18) * max(bev, 0.) - .03 * max(-bev, 0.);
+      vec3 hc = mix(vec3(.9, .2, .03), vec3(1.05, .92, .74), uHeat * uHeat);
+      ir = mix(ir, hc * (1.2 + .6 * uHeat), uHeat * (.7 + .3 * smoothstep(-.09, 0., s)));
+      col = mix(col, ir, uSet * smoothstep(pw * .7, -pw * .7, s));
+    }
   }
   return col;
 }
