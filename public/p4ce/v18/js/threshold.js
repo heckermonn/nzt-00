@@ -6,10 +6,12 @@
 // application asks five short questions and a password. The door ritual and the Keeper of the old alley are gone;
 // the invitation's state still moves through the same steps (store.chooseDoor, store.keeperAnswer) so the rest of
 // the service is unchanged.
-import { FS, VS, sdfOf, N, sparksAt, maskOf } from './threshold-gl.js';
+// the ?v= changes whenever these change together with this file, so a browser never pairs a kept copy of one with a new
+// copy of the other
+import { FS, VS, sdfOf, N, sparksAt, maskOf } from './threshold-gl.js?v=2';
 import * as SND from './threshold-sound.js';
 import { INSIGNIA, glyph } from './insignia.js';
-import { pose, BOX } from './insignia-motion.js';
+import { pose, BOX } from './insignia-motion.js?v=2';
 import { store } from './store.js';
 import { $, $$, esc } from './ui.js';
 
