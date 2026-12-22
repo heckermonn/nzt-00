@@ -21,6 +21,14 @@ const norm = (s) => s.toUpperCase().replace(/[^A-Z0-9]/g, '');
 const fmt = (s) => (s.length > 4 ? s.slice(0, 4) + ' ' + s.slice(4) : s);
 const lerp = (a, b, k) => a + (b - a) * k;
 const io = (k) => (k < 0.5 ? 4 * k * k * k : 1 - Math.pow(-2 * k + 2, 3) / 2);
+// how the door arrives: 1 poured, 2 assembled, 3 crystallised. Any of them, by chance, but not the one this browser saw
+// last. ?door= or window.PR6_DOOR asks for one by number
+const anyDoor = () => {
+  let last = 0; try { last = +localStorage.getItem('pr6.door') || 0; } catch { /* storage off: plain chance */ }
+  const left = [1, 2, 3].filter((n) => n !== last), n = left[Math.floor(Math.random() * left.length)];
+  try { localStorage.setItem('pr6.door', n); } catch { /* as above */ }
+  return n;
+};
 const SET = -0.0495;                 // how far the iron is driven in: just into the face
 const IRON = [28, 34, 37];           // cooled iron as the picture draws it, so the hand-over does not show
 const out3 = (k) => 1 - Math.pow(1 - k, 3);
@@ -203,8 +211,7 @@ export async function entry(app) {
     const alive = () => !dead && ok() && phase === 'run';                              // Skip ends it here, wherever it had got to
     phase = 'run'; code.blur(); form.classList.add('gone');
     const sym = inv.symbol;
-    // how the door arrives: 1 poured, 2 assembled, 3 crystallised (?door= or window.PR6_DOOR to compare them)
-    s.arr = +(window.PR6_DOOR || new URLSearchParams(location.search).get('door')) || 1;
+    s.arr = +(window.PR6_DOOR || new URLSearchParams(location.search).get('door')) || anyDoor();
     if (G) G.sign(sym);
     skipB.classList.add('on');
     if (!G || RM.matches) { admit(); s.dim = 0; s.scan = 1; s.brand = 1; s.open = 1.45; s.light = 1; return application(inv); }

@@ -1,5 +1,5 @@
 // PR6 / Institute: how each insignia moves. One idea each, taken from what the sign stands for:
-//   ouroboros  continuity     takes its tail in its mouth and slithers round itself, back to where it began
+//   ouroboros  continuity     chases its own tail round the circle, back to where it began
 //   djed       endurance      its courses lift apart and are set down again one by one, from the foundation up
 //   scarab     beginnings     walks, and rolls the sun up; then opens its wing cases
 //   shen       encirclement   the cord runs once round the ring and is tied off again
@@ -7,7 +7,7 @@
 // on the sign exactly as drawn. Act 1 plays in the door while the name is read; act 2 as the door swings away.
 import { INSIGNIA } from './insignia.js';
 
-const { sin, cos, PI, min, max, hypot, atan2, sqrt } = Math, TAU = 2 * PI, D = PI / 180;
+const { sin, cos, PI, min, max, hypot, sqrt } = Math, TAU = 2 * PI, D = PI / 180;
 const lerp = (a, b, k) => a + (b - a) * k;
 const sm = (a, b, x) => { const k = min(1, max(0, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 const hump = (k, a = 0.2, b = 0.8) => sm(0, a, k) * (1 - sm(b, 1, k));                       // in, hold, out
@@ -25,21 +25,9 @@ const path = (pts) => 'M' + pts.map((p) => p[0].toFixed(2) + ' ' + p[1].toFixed(
 const bend = (id, f) => [runsOf(id).map((r, i) => path(r.map((p) => f(p[0], p[1], i, r)))).join('')];
 const turn = (x, y, cx, cy, a) => { const c = cos(a), s = sin(a), u = x - cx, v = y - cy; return [cx + u * c - v * s, cy + u * s + v * c]; };
 
-function ouroboros(act, k) {
-  const cx = 51, cy = 50.5, go = lerp(k, sm(0, 1, k), 0.75) * TAU, wave = hump(k, 0.22, 0.74) * (act === 1 ? 3 : 2.4), bite = hump(k, 0.14, 0.88);
-  // the wave stands still and the body runs through it, which is how a snake moves; two lengths of wave, slowly drifting,
-  // so it never settles into a pattern
-  const at = (th) => wave * (0.9 * sin(4 * th + 0.6 + 1.6 * k) + 0.32 * sin(7 * th - 2.2 * k));
-  const nod = 6 * D - go, tip = (at(nod + 0.1) - at(nod - 0.1)) / 0.2 / 30, hx = cx + 31 * sin(nod), hy = cy - 31 * cos(nod);
-  return bend('ouroboros', (x, y) => {
-    let a = atan2(x - cx, cy - y) / D, r = hypot(x - cx, y - cy); if (a < 0) a += 360;       // clockwise from the top: neck, body, tail
-    if (a < 336) { const w = sm(215, 327, a); a += 17 * w * bite; r += 1.6 * w * bite; }      // the tail reaches into the mouth
-    // the head keeps its shape and turns with the neck, and the tip of the tail goes with it
-    const th = a * D - go, h = a > 336 ? 1 : a > 180 ? sm(285, 327, a) * bite : 1 - sm(16, 42, a), q = r + at(th);
-    const B = [cx + q * sin(th), cy - q * cos(th)]; if (!h) return B;
-    const H = turn(cx + r * sin(th), cy - r * cos(th), hx, hy, -tip), o = at(nod);
-    return [lerp(B[0], H[0] + o * sin(nod), h), lerp(B[1], H[1] - o * cos(nod), h)];
-  });
+function ouroboros(act, k) {                                                                  // head after tail, once round, and never catching it
+  const a = -TAU * sm(0, 1, k);
+  return bend('ouroboros', (x, y) => turn(x, y, 51, 50.5, a));
 }
 
 const COURSE = [[4.3, 11], [11.6, 18.8], [20.2, 27.4], [28.8, 36], [37.4, 44.6], [46, 91.6]];  // cap, four courses, the shaft on its foot
