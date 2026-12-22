@@ -25,7 +25,19 @@ uniform sampler2D tEnv, tEnvD; uniform float uEnvMax;
 vec2 envUv(vec3 d){ return vec2(.5 + atan(-d.x, d.z) / 6.2831853, .5 + asin(clamp(d.y, -1., 1.)) / 3.1415927); }
 vec3 env(vec3 d, float lod){ vec3 c = textureLod(tEnv, envUv(d), max(lod, 5. * smoothstep(.8, .98, abs(d.y)))).rgb; return c * c * uEnvMax; }
 // the light that falls on a matt surface facing d
-vec3 irr(vec3 d){ vec3 c = texture2D(tEnvD, envUv(d)).rgb; return c * c * 8.; }`;
+vec3 irr(vec3 d){ vec3 c = texture2D(tEnvD, envUv(d)).rgb; return c * c * 8.; }
+// What the vials reflect: the photographer's set of blender/vialshot.py, not the dark room in front of the case. A pale
+// surround, a tall soft window to the right, a narrow strip to the left, and dark flags beside them that draw the
+// outline. b: how blurred (0 polished glass, 1 satin). peak: how bright the lamps are against the surround.
+float lamp(float x, float w, float e){ return 1. - smoothstep(max(w - e, 0.), w + e, abs(x)); }
+vec3 studio(vec3 d, float b, float peak){
+  float az = atan(d.x, d.z), e = .02 + .42 * b;
+  float v = mix(.34, .78, smoothstep(-.5, .75, d.y));
+  v *= 1. - .62 * (lamp(az - 1.75, .34, .1 + .3 * b) + lamp(az + 1.85, .34, .1 + .3 * b)) * (1. - .4 * b);
+  float up = smoothstep(-.42 - e, -.42 + e, d.y) * (1. - smoothstep(.72 - e, .72 + e, d.y));
+  v += peak * up * (lamp(az - .72, .2 + .06 * b, e) + .75 * lamp(az + 1.12, .07 + .1 * b, e));
+  return vec3(.975, .99, 1.) * v * (irr(vec3(0., .25, .97)) + .06);
+}`;
 
 const SOLID_FS = (COMMON) => /* glsl */`
 varying vec3 vW; varying vec3 vN; varying vec3 vO; varying vec2 vUv; varying float vPart; varying vec4 vCell; varying vec3 vCap; varying float vFoot; varying float vDim;
@@ -47,28 +59,26 @@ void main(){
     float pore = vnoise(mm * 4.2), tooth = vnoise(mm * 13.), lump = vnoise(mm * .5 + 9.);
     float tex = mix(1., .90 + .07 * pore + .05 * tooth + .06 * (lump - .5), near);
     float top = smoothstep(.55, .9, n.y);                                                         // its top catches the case's light; its side stands in the label's shade
-    col = vec3(.95, .955, .95) * (E * mix(.6, .78, top) * (.74 + .26 * ndv) + irr(-n) * .06) * tex;
+    col = vec3(1.12, 1.125, 1.12) * (E * mix(.6, .78, top) * (.74 + .26 * ndv) + irr(-n) * .06) * tex;
   }
-  else if (vPart < 1.5) col = vec3(.10, .105, .11) * E * .8 * form + env(r, 4.) * (.012 + .05 * fr);          // the stopper: grey butyl, a dull sheen
+  else if (vPart < 1.5) col = vec3(.085, .092, .10) * E * form + studio(r, .55, 1.2) * (.02 + .10 * fr);          // the stopper: grey butyl, a dull sheen
   else if (vPart < 2.5) {
-    // the aluminium seal, spun: fine rings run round it, so what it reflects is drawn out into upright streaks
-    vec3 a = vec3(0.); for (int i = -2; i <= 2; i++) a += env(normalize(r + vec3(0., float(i) * .2, 0.)), 3.6);
-    a *= .2;
-    float ring = mix(1., .88 + .24 * vnoise(vec2(mm.y * 26., 3.)), near);
-    float s = 1. - max(dot(normalize(n.xz + 1e-4), normalize(v.xz)), 0.);
-    float side = 1. - smoothstep(.5, .8, abs(n.y));                                               // the skirt, not the flat top or the rolled edge
-    col = vec3(.83, .85, .87) * (a * (.42 + .5 * smoothstep(.1, .7, s)) * ring + env(r, 7.) * .16 + E * .07);
-    col *= mix(.8, 1., side) * (1. - .35 * smoothstep(.75, 1., s) * side);
+    // the aluminium seal, spun and satin: the lamps spread round it as broad soft bands, and its edges stay metal
+    float ring = mix(1., .94 + .12 * vnoise(vec2(mm.y * 26., 3.)), near);
+    vec3 a = studio(normalize(r + vec3(0., .12, 0.)), .5, .75) * .6 + studio(normalize(r - vec3(0., .16, 0.)), .85, .5) * .4;
+    float lip = smoothstep(.0427, .0434, vO.y / uS) * mix(.78, 1., smoothstep(.0486, .0478, vO.y / uS));      // the rolled edge below, the fold above
+    col = vec3(.93, .945, .96) * (a * 1.12 * ring + E * .10) * mix(.55, 1., lip);
   }
   else if (vPart < 3.5) {
     // the flip-off cap: moulded polypropylene in the Series colour, a soft sheen and a brighter rounded edge
     float tooth = mix(1., .96 + .08 * vnoise(mm * 9.), near);
-    col = vCap * E * (.78 + .22 * ndv) * tooth + env(r, 4.2) * (.022 + .32 * fr) + env(r, 6.5) * .02;
+    col = vCap * E * (.78 + .22 * ndv) * tooth + studio(r, .22, 2.4) * (.035 + .4 * fr);
   }
   else {                                                                                       // the label: print outside, bare paper seen from behind through the glass
-    vec3 a = back ? vec3(.8, .81, .79) * .75 : toLin(texture2D(tLabels, vCell.xy + vUv * vCell.zw).rgb) * vec3(.92, .93, .91);
+    vec3 a = back ? vec3(.8, .81, .79) * .75 : toLin(texture2D(tLabels, vCell.xy + vUv * vCell.zw).rgb) * vec3(1.18, 1.19, 1.17);
     float fibre = mix(1., .975 + .05 * vnoise(vUv * vec2(900., 300.)), near);
-    col = a * E * fibre + (back ? vec3(0.) : env(r, 4.6) * (.015 + .2 * fr));
+    if (!back) { float s = dot(normalize(n.xz + 1e-4), normalize(v.xz)); a *= mix(.42, 1.06, smoothstep(.0, .85, s)); }      // paper round a cylinder: it falls into shade at both sides
+    col = a * E * fibre + (back ? vec3(0.) : studio(r, .7, .8) * (.012 + .16 * fr));
   }
   // close to the rack the neighbours and the tier take some of the light
   col *= mix(.8, 1., smoothstep(0., .3, vW.y - vFoot)) * vDim;   // the rest of the bay steps back while one record is read
@@ -93,17 +103,36 @@ void main(){
   float F = .04 + .96 * pow(1. - ndv, 5.);
   // two surfaces reflect: the outside of the wall, sharp, and the inside a little way behind it, softer
   vec3 rd = reflect(-v, n);
-  vec3 R = env(rd, .4) + env(normalize(rd + n * .07), 2.2) * .45;
-  vec3 t = refract(-v, n, 1. / 1.47); if (dot(t, t) < .01) t = -v;
-  vec3 T = env(t, 1.6) * vec3(.93, .96, .97) * mix(1., .22, smoothstep(.55, 1., 1. - ndv));
-  // thin walls are clear; the wall turns edge-on at the outline, and the base and shoulder are thick (vPart)
-  float e = clamp(.06 + pow(1. - ndv, 2.4) * 1.15 + vPart * (.35 + .65 * (1. - ndv)), 0., 1.);
-  T *= mix(vec3(1.), vec3(.90, .97, .96), clamp(vPart * 1.6 + pow(1. - ndv, 3.), 0., 1.));      // thick glass (the base, the heel) is faintly green
-  if (side < 0.) { e *= .55; F *= .35; }      // the far wall, seen through the near one
-  float a = clamp(e * (1. - F) + F, 0., 1.);
-  vec3 col = (T * e * (1. - F) + R * F) / max(a, 1e-3);
+  vec3 R = studio(rd, 0., 15.) + studio(normalize(rd + n * .09), .06, 7.) * .5;
+  // the wall itself is clear. Only where it turns edge-on does it bend the light: first a dark line, then, at the very
+  // outline, a bright one. The base and the shoulder are thick (vPart) and gather a grey-green of their own.
+  float x = 1. - ndv, ink = smoothstep(.46, .78, x) * (1. - smoothstep(.84, .95, x)), rim = smoothstep(.86, .97, x);
+  vec3 K = studio(vec3(0., .5, .86), 1., 0.);
+  float at = .02 + .74 * ink + .5 * rim + vPart * (.10 + .5 * x);
+  vec3 T = K * mix(vec3(1.05), vec3(.10, .125, .14), clamp(ink * 1.1 + vPart * .5, 0., 1.));
+  T = mix(T, K * vec3(1.1, 1.15, 1.15), rim * .5);
+  if (side < 0.) { at *= .35; F *= .3; }      // the far wall, seen through the near one
+  at = clamp(at, 0., 1.);
+  // a lamp's reflection is brighter than white, so it must cover what is behind it (the film curve comes before the blend)
+  vec3 S = R * F; float a = clamp(max(at * (1. - F) + F, dot(S, vec3(.33)) * 1.15), 0., 1.);
+  vec3 col = (T * at * (1. - F) + S) / max(a, 1e-3);
   col = mix(col, uFogC, uHaze);
   gl_FragColor = vec4(finish(col, dist), a);
+}`;
+
+const FOOT_VS = /* glsl */`
+attribute float iLift; varying vec2 vQ; varying float vL; varying vec3 vW;
+void main(){ vQ = uv * 2. - 1.; vL = iLift; vec4 w = modelMatrix * instanceMatrix * vec4(position, 1.); vW = w.xyz; gl_Position = projectionMatrix * viewMatrix * w; }`;
+const FOOT_FS = (COMMON) => /* glsl */`
+varying vec2 vQ; varying float vL; varying vec3 vW; uniform float uHaze;
+${COMMON}
+${ENV}
+void main(){
+  float r = length(vQ), k = clamp(vL * 20., 0., 1.);
+  float sh = mix(.62, .62, k) * (1. - smoothstep(mix(.55, .4, k), mix(.80, .95, k), r));
+  vec3 col = irr(vec3(0., 1., 0.)) * vec3(.60, .615, .62) * (1. - sh);
+  col = mix(col, uFogC, uHaze);
+  gl_FragColor = vec4(finish(col, length(cameraPosition - vW)), 1. - smoothstep(.68, 1., r));
 }`;
 
 // A bay's glass door, frosted with condensation. uFrost 1: white with frost, the rack a soft shape behind it; 0: clear
@@ -185,7 +214,9 @@ export function createVials(o) {
   const [lr, l0, l1] = d.label;
   const label = new THREE.CylinderGeometry(lr * S, lr * S, (l1 - l0) * S, 48, 1, true, -Math.PI * d.label_arc, Math.PI * 2 * d.label_arc);
   label.translate(0, (l0 + l1) / 2 * S, 0);
-  const solid = merge([withPart(lathe(d.cake, S, 48), 0), withPart(lathe(d.plug, S, 32), 1), withPart(lathe(d.crimp, S, 64), 2), withPart(lathe(d.cap, S, 64), 3), withPart(label, 4)]);
+  // round glass magnifies what is inside it: the cake and the stopper look as wide as the bore, so they are drawn so
+  const cake = d.cake.map(([r, y]) => [r * 1.095, y]), plug = d.plug.map(([r, y]) => [y < 0.0425 ? r * 1.13 : r, y]);
+  const solid = merge([withPart(lathe(cake, S, 64), 0), withPart(lathe(plug, S, 48), 1), withPart(lathe(d.crimp, S, 64), 2), withPart(lathe(d.cap, S, 64), 3), withPart(label, 4)]);
   const U = { tEnv: { value: null }, tEnvD: { value: null }, tLabels: { value: null }, uEnvMax: { value: 40 } };
 
   // ---- every record, in its bay
@@ -205,11 +236,17 @@ export function createVials(o) {
   const gm = new THREE.ShaderMaterial({ vertexShader: GLASS_VS, fragmentShader: GLASS_FS(COMMON), side: THREE.DoubleSide, transparent: true, depthWrite: false, uniforms: { ...common(), ...U, uHaze: haze } });
   const solids = new THREE.InstancedMesh(solidG, sm, N), glasses = new THREE.InstancedMesh(glass, gm, N);
   solids.frustumCulled = false; glasses.frustumCulled = false; glasses.renderOrder = 3;
-  const root = new THREE.Group(); root.visible = false; Z.group.add(root); root.add(solids, glasses);
+  // The bake holds a black print where each vial stood; a small patch of lit shelf covers it and carries a live contact
+  // shadow that loosens as the vial lifts.
+  const footG = new THREE.CircleGeometry(0.0180 * S, 40); footG.rotateX(-Math.PI / 2);
+  const liftA = new THREE.InstancedBufferAttribute(new Float32Array(N), 1); liftA.setUsage(THREE.DynamicDrawUsage); footG.setAttribute('iLift', liftA);
+  const fm = new THREE.ShaderMaterial({ vertexShader: FOOT_VS, fragmentShader: FOOT_FS(COMMON), transparent: true, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -40, uniforms: { ...common(), ...U, uHaze: haze } });
+  const feet = new THREE.InstancedMesh(footG, fm, N); feet.frustumCulled = false; feet.renderOrder = 1;
+  const root = new THREE.Group(); root.visible = false; Z.group.add(root); root.add(feet, solids, glasses);
   const M4 = new THREE.Matrix4(), Q = new THREE.Quaternion(), QT = new THREE.Quaternion(), Y = new THREE.Vector3(0, 1, 0), ZA = new THREE.Vector3(0, 0, 1), P = new THREE.Vector3(), ONE = new THREE.Vector3(1, 1, 1);
   const write = () => {
-    list.forEach((v, q) => { Q.setFromAxisAngle(Y, v.spin); if (v.sw) Q.premultiply(QT.setFromAxisAngle(ZA, v.sw)); P.copy(v.base); P.y += v.lift + Math.max(0, v.hop); M4.compose(P, Q, ONE); solids.setMatrixAt(q, M4); glasses.setMatrixAt(q, M4); });
-    solids.instanceMatrix.needsUpdate = true; glasses.instanceMatrix.needsUpdate = true;
+    list.forEach((v, q) => { Q.setFromAxisAngle(Y, v.spin); if (v.sw) Q.premultiply(QT.setFromAxisAngle(ZA, v.sw)); P.copy(v.base); P.y += v.lift + Math.max(0, v.hop); M4.compose(P, Q, ONE); solids.setMatrixAt(q, M4); glasses.setMatrixAt(q, M4); liftA.array[q] = v.lift + Math.max(0, v.hop); M4.makeTranslation(v.base.x, v.base.y - 0.002, v.base.z); feet.setMatrixAt(q, M4); });
+    solids.instanceMatrix.needsUpdate = true; glasses.instanceMatrix.needsUpdate = true; feet.instanceMatrix.needsUpdate = true; liftA.needsUpdate = true;
   };
   write();
 
@@ -237,7 +274,7 @@ export function createVials(o) {
     /** The record being read in bay n (1 to 9) is vial k: it lifts and turns to face the reader. k < 0: none. */
     set(n, k, now) {
       const i = n - 1; chosen[i] = k;
-      for (const v of list) if (v.i === i) { v.sel = v.k === k; if (now) { v.lift = v.sel ? 0.05 : 0; if (!v.sel) v.spin = 0; } }
+      for (const v of list) if (v.i === i) { v.sel = v.k === k; if (now) { v.lift = v.sel ? 0.03 : 0; if (!v.sel) v.spin = 0; } }
     },
     by() {}, drop(n) { return Math.max(0, chosen[n - 1]); },
     at(n) { return Math.max(0, chosen[n - 1]); },
@@ -251,7 +288,7 @@ export function createVials(o) {
     update(dt, motion, niche, all) {
       const h = Math.min(dt, 0.05); let dirty = false;
       for (const v of list) {
-        const gl = v.sel ? 0.05 : 0;
+        const gl = v.sel ? 0.03 : 0;
         if (!motion) { if (v.lift !== gl || (!v.sel && v.spin)) { v.lift = gl; if (!v.sel) v.spin = 0; dirty = true; } continue; }
         if (v.sw || v.swv) { v.swv += (-120 * v.sw - 4.2 * v.swv) * h; v.sw += v.swv * h; if (Math.abs(v.sw) < 1e-4 && Math.abs(v.swv) < 1e-3) { v.sw = 0; v.swv = 0; } dirty = true; }
         if (v.hop || v.hv) { v.hv -= 9.8 * h; v.hop += v.hv * h; if (v.hop <= 0) { v.hop = 0; v.hv = Math.abs(v.hv) > 0.25 ? -v.hv * 0.35 : 0; } dirty = true; }
