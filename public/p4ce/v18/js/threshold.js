@@ -1,7 +1,7 @@
 // PR6 / Institute: the threshold (A01 to A06). The visitor arrives in a white void with almost nothing to go on:
 // no label, no line, no slots. Typing anywhere writes the invitation code; only after a while of nothing does a
 // single cue appear (a faint shadow on the floor and a slow caret). The code is checked by the invitation service.
-// Then the room dims, a line of light builds a white door, the visitor's insignia is drawn in the air, forged, heated
+// Then the room dims, a white door arrives (poured, assembled or crystallised), the visitor's insignia is drawn in the air, forged, heated
 // and struck into the door. Light comes through the brand, the door swings open, and on the white beyond it the
 // application asks five short questions and a password. The door ritual and the Keeper of the old alley are gone;
 // the invitation's state still moves through the same steps (store.chooseDoor, store.keeperAnswer) so the rest of
@@ -27,8 +27,8 @@ const out3 = (k) => 1 - Math.pow(1 - k, 3);
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ------------------------------------------------------------------------------------------------ the picture
-const U = ['uRes', 'uC', 'uT', 'uLight', 'uSdf', 'uCam', 'uF', 'uYaw', 'uDim', 'uScan', 'uGhost', 'uIron', 'uLift', 'uHeat', 'uSet', 'uMove', 'uMask', 'uBrand', 'uBurn', 'uSmoke', 'uFlash', 'uWave', 'uEmber', 'uLeak', 'uOpenA', 'uIronA', 'uRays', 'uSpk', 'uSpkT'];
-const fresh = () => ({ yaw: 0, dim: 0, scan: 0, ghost: 0, key: 0, iron: 0, lift: 0.9, heat: 0, brand: 0, set: 0, move: 0, burn: 0, smoke: 0, flash: 0, wave: 0, ember: -1, leak: 0, open: 0, ironA: 0, rays: 0, light: 0, shake: 0, cam: [0, 0.05, -4.7] });
+const U = ['uRes', 'uC', 'uT', 'uLight', 'uSdf', 'uCam', 'uF', 'uYaw', 'uDim', 'uScan', 'uArr', 'uGhost', 'uIron', 'uLift', 'uHeat', 'uSet', 'uMove', 'uMask', 'uBrand', 'uBurn', 'uSmoke', 'uFlash', 'uWave', 'uEmber', 'uLeak', 'uOpenA', 'uIronA', 'uRays', 'uSpk', 'uSpkT'];
+const fresh = () => ({ yaw: 0, dim: 0, scan: 0, arr: 1, ghost: 0, key: 0, iron: 0, lift: 0.9, heat: 0, brand: 0, set: 0, move: 0, burn: 0, smoke: 0, flash: 0, wave: 0, ember: -1, leak: 0, open: 0, ironA: 0, rays: 0, light: 0, shake: 0, cam: [0, 0.05, -4.7] });
 function createPicture(host) {
   const cv = document.createElement('canvas'); cv.className = 'thr-gl'; cv.setAttribute('aria-hidden', 'true'); host.prepend(cv);
   const gl = cv.getContext('webgl2', { antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
@@ -52,6 +52,7 @@ function createPicture(host) {
     sign(id) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, N, N, 0, gl.RED, gl.FLOAT, sdfOf(id)); },
     // full Retina sharpness; only a device that keeps missing frames gives up a little resolution, never below 0.7
     pace(dt) { if (dt > 1 / 40) slow++; else slow = Math.max(0, slow - 1); if (slow > 24 && q > 0.72) { q = Math.max(0.7, q * 0.9); slow = 0; resize(); } },
+    fresh() { slow = 0; if (q < 1) { q = 1; resize(); } },          // the arrival is the heaviest part: what follows gets its sharpness back
     draw(t, s) {
       gl.viewport(0, 0, cv.width, cv.height); gl.useProgram(p);
       gl.uniform2f(u.uRes, cv.width, cv.height); gl.uniform2f(u.uC, cv.width / 2, cv.height / 2); gl.uniform1f(u.uT, t);
@@ -59,7 +60,7 @@ function createPicture(host) {
       const k = s.shake, c = s.cam;
       gl.uniform3f(u.uCam, c[0] + Math.sin(t * 83) * 0.02 * k, c[1] + Math.cos(t * 71) * 0.02 * k, c[2]);
       gl.uniform1f(u.uF, 0.95 * Math.min(W * 1.25, H) * dpr);
-      for (const [n, v] of [['uLight', s.light], ['uYaw', s.yaw], ['uDim', s.dim], ['uScan', s.scan], ['uGhost', s.ghost], ['uIron', s.iron], ['uLift', s.lift], ['uHeat', s.heat], ['uSet', s.set], ['uMove', s.move], ['uBrand', s.brand], ['uBurn', s.burn], ['uSmoke', s.smoke], ['uFlash', s.flash], ['uWave', s.wave], ['uEmber', s.ember], ['uLeak', s.leak], ['uOpenA', s.open], ['uIronA', s.ironA], ['uRays', s.rays]]) gl.uniform1f(u[n], v);
+      for (const [n, v] of [['uLight', s.light], ['uYaw', s.yaw], ['uDim', s.dim], ['uScan', s.scan], ['uArr', s.arr], ['uGhost', s.ghost], ['uIron', s.iron], ['uLift', s.lift], ['uHeat', s.heat], ['uSet', s.set], ['uMove', s.move], ['uBrand', s.brand], ['uBurn', s.burn], ['uSmoke', s.smoke], ['uFlash', s.flash], ['uWave', s.wave], ['uEmber', s.ember], ['uLeak', s.leak], ['uOpenA', s.open], ['uIronA', s.ironA], ['uRays', s.rays]]) gl.uniform1f(u[n], v);
       if (s.ember >= 0 && s.ember < 2.2) { sparksAt(s.ember, c, s.yaw, 0.95 * Math.min(W * 1.25, H) * dpr, cv.width, cv.height, seg, spk); gl.uniform4fv(u.uSpk, seg); gl.uniform2fv(u.uSpkT, spk); }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
@@ -202,15 +203,18 @@ export async function entry(app) {
     const alive = () => !dead && ok() && phase === 'run';                              // Skip ends it here, wherever it had got to
     phase = 'run'; code.blur(); form.classList.add('gone');
     const sym = inv.symbol;
+    // how the door arrives: 1 poured, 2 assembled, 3 crystallised (?door= or window.PR6_DOOR to compare them)
+    s.arr = +(window.PR6_DOOR || new URLSearchParams(location.search).get('door')) || 1;
     if (G) G.sign(sym);
     skipB.classList.add('on');
     if (!G || RM.matches) { admit(); s.dim = 0; s.scan = 1; s.brand = 1; s.open = 1.45; s.light = 1; return application(inv); }
-    // the lights go down; a line of light rises and builds a white door; the camera comes round to face it
+    // the lights go down; a white door arrives; the camera comes round to face it
     SND.hum(3.2); SND.scan(2.8);
     to({ dim: 1 }, 1.4, out3); to({ ghost: 0 }, 0.6);
     s.yaw = 0.55; to({ yaw: 0.1 }, 5.2, io);
     await wait(0.5); if (!alive()) return;
-    await to({ scan: 1 }, 3.0, (k) => k * (2 - k)); if (!alive()) return;
+    await to({ scan: 1 }, 3.6, (k) => k); if (!alive()) return;
+    G.fresh();
     // the insignia is drawn in the air by a spark, a hairline first, then forged iron along it
     const z0 = s.cam[2];
     tween(4.4, (k) => { s.cam = [0, lerp(0.05, 0.15, k), lerp(z0, z0 * 0.86, k)]; }, io);

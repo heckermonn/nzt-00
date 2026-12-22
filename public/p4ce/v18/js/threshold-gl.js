@@ -40,7 +40,7 @@ export const FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes, uC; uniform float uT, uLight;
 uniform sampler2D uSdf;
-uniform sampler2D uMask; uniform vec4 uSpk[56]; uniform vec2 uSpkT[56]; uniform vec3 uCam; uniform float uF, uYaw, uDim, uScan, uGhost, uIron, uLift, uHeat, uBrand, uSet, uMove, uBurn, uSmoke, uFlash, uWave, uEmber, uLeak, uOpenA, uIronA, uRays;
+uniform sampler2D uMask; uniform vec4 uSpk[56]; uniform vec2 uSpkT[56]; uniform vec3 uCam; uniform float uF, uYaw, uDim, uScan, uArr, uGhost, uIron, uLift, uHeat, uBrand, uSet, uMove, uBurn, uSmoke, uFlash, uWave, uEmber, uLeak, uOpenA, uIronA, uRays;
 out vec4 o;
 const vec3 CHALK = vec3(.949, .953, .937), MIST = vec3(.792, .835, .855), INK = vec3(.09, .11, .122), SKY = vec3(.647, .78, .859);
 // the door and its frame, in metres: the door stands on the floor at y = -1.1, its face toward you at z = -DH.z
@@ -65,12 +65,11 @@ float keyOf(vec2 q) { return fract(atan(-q.y, q.x) / 6.2831853 + .75); }
 float sweep(vec2 q, float f) { float l = clamp((f * 1.35 - keyOf(q)) / .35, 0., 1.); return l * l * (3. - 2. * l); }
 // door space: it turns on its left edge, at the back, away from you
 vec3 toL(vec3 p) { p.x += DH.x; p.z -= DH.z; p.xz = rot(uOpenA) * p.xz; p.x -= DH.x; p.z += DH.z; return p; }
-float scanH() { return FLOOR + uScan * 2.45; }
 // the scene: frame, door (with the brand cut into its face), and the iron in the air. id: 1 frame, 2 door, 3 iron
 float frameD(vec3 p) {
   vec3 c = vec3(0., (FLOOR + DH.y + JW + FLOOR) * .5 + (DH.y + JW - (-FLOOR)) * 0., 0.);
-  float far = max(max(abs(p.x) - DH.x - JW - .035, p.y - DH.y - JW - .035), abs(p.z) - .08); if (far > .14) return far;      // well clear of it: no need for the detail
-  far = min(DH.x - .02 - abs(p.x), min(DH.y - .02 - p.y, p.y - FLOOR - .012)); if (far > .14) return far;           // and in the middle of the opening
+  float far = max(max(abs(p.x) - DH.x - JW - .035, p.y - DH.y - JW - .035), abs(p.z) - .08); if ((uScan >= 1. || uArr > 1.5) && far > .14) return far;      // well clear of it: no need for the detail
+  far = min(DH.x - .02 - abs(p.x), min(DH.y - .02 - p.y, p.y - FLOOR - .012)); if ((uScan >= 1. || uArr > 1.5) && far > .14) return far;           // and in the middle of the opening
   float outer = box(p - vec3(0., .5 * (DH.y + JW + FLOOR), 0.), vec3(DH.x + JW, .5 * (DH.y + JW - FLOOR), FZ), .008);
   float inner = box(p - vec3(0., -.2, 0.), vec3(DH.x + .004, DH.y + .204, 1.), .0);
   // an architrave steps forward round the outside, and the door, which opens away from you, shuts against a stop in front of it
@@ -108,7 +107,63 @@ float ironD(vec3 p) {
   float s = (sig(q) + (1. - sweep(q, uIron)) * .3) * SS * .92;
   return max(s, abs(p.z - zc) - .024) - .0035;
 }
+// ---- how the door arrives (uScan 0 to 1, uArr which way). Once it is all there none of this is asked for again
+float whole(vec3 p, out float id) {
+  float f = frameD(p), d = doorD(p), h = fitD(toL(p)), m = f; id = 1.;
+  if (d < m) { m = d; id = 2.; } if (h < m) { m = h; id = 2.5; } return m;
+}
+float smn(float a, float b, float k) { float h = max(k - abs(a - b), 0.) / k; return min(a, b) - h * h * k * .25; }
+// 1: poured. White porcelain wells up out of the floor as a sheet, its crest running ahead in some places and hanging back
+// in others, folds moving through it; only when it has its height does it draw itself out into edges, a frame, a handle
+float poured(vec3 p, out float id) {
+  float set = smoothstep(.52, .98, uScan), up = smoothstep(0., .62, uScan), H = DH.y + JW - FLOOR;
+  float still = 1. - set, x = p.x + still * .05 * sin(p.y * 3.4 + uT * 1.5), y = p.y - FLOOR;
+  float crest = (n2(vec2(x * 5.2 + 2., uT * .55)) - .5) * .62 + (n2(vec2(x * 13. - 4., uT * .9)) - .5) * .20;
+  float h = H * up * (1. + .05 * sin(up * 3.14159)) + crest * still * smoothstep(0., .25, up) * (1.25 - .75 * up);
+  float fold = still * (.050 * sin(x * 9. + p.y * 1.7 - uT * 1.1) + .022 * sin(x * 19. - p.y * 2.6 + uT * 1.6));                    // hung like cloth
+  float wide = mix(.30, DH.x + JW + .02, smoothstep(0., .55, up)) + still * .035 * sin(p.y * 5. - uT * 1.4);
+  vec3 bq = abs(vec3(x, y - h * .5, p.z - fold)) - vec3(wide, max(h * .5, .002), .055 + .02 * sin(y * 4. + x * 6. + uT)) + .05;
+  float d = (length(max(bq, 0.)) + min(max(bq.x, max(bq.y, bq.z)), 0.) - .05) * .55;
+  vec3 e = p - vec3(0., FLOOR, 0.); float pr = .25 + .55 * smoothstep(0., .4, uScan);                   // the pool it comes from
+  float pool = (length(e / vec3(pr, .035 * smoothstep(0., .08, uScan) + .001, pr * .55)) - 1.) * .03; d = smn(d, pool + set * .1, .10);
+  id = 2.; if (set <= 0.) return d * .8;
+  float t = whole(p, id); if (set < .55) id = 2.;
+  return mix(d, t, set) * mix(.8, .9, set);
+}
+// 2: assembled. The door comes as slabs of uneven size, hanging at different depths and turning; each finds its place in
+// its own time, out from where the insignia will be, and the seams close
+vec4 slab(vec2 p, out vec2 c, out vec2 hb) {                                        // uneven tall panes: centre, half size, and two random numbers
+  float W = .272, col = floor(p.x / W + .5), v = h21(vec2(col, 3.1)), ch = mix(.42, .80, v), g = h21(vec2(col, 9.7)), k = floor((p.y - FLOOR) / ch + g);
+  c = vec2(col * W, FLOOR + (k + .5 - g) * ch); hb = vec2(W, ch) * .5;
+  float a = h21(vec2(k, col) + 1.7), b = h21(vec2(col, k) + 5.3);
+  float late = clamp(length((c - SC) * vec2(1.1, .62)) * .55 + (a - .5) * .45, 0., 1.);
+  return vec4(clamp((uScan * 1.52 - late) / .5, 0., 1.), a, b, late);
+}
+bool asWhole = false;                                                               // for the shadow on the floor: the door as it will stand
+bool stepOnly;                                                                      // the last distance was only a safe step, not something there
+float assembled(vec3 p, out float id) {
+  vec2 c, hb; vec4 k = slab(p.xy, c, hb); float e = 1. - pow(1. - k.x, 3.), o = 1. - e;
+  float edge = min(hb.x - abs(p.x - c.x), hb.y - abs(p.y - c.y)) + .006;             // as far as the next slab's column: never step past it
+  id = 2.; stepOnly = true; if (k.x <= 0.) return max(edge, .012);
+  vec3 q = p - vec3(c, 0.); q.z += (k.y > .3 ? 1. : -.8) * o * (.35 + .5 * k.z);
+  q.xz = rot(o * (k.z - .5) * 4.2) * q.xz; q.yz = rot(o * (k.y - .5) * 2.6) * q.yz;
+  float sz = smoothstep(0., .25, k.x), b = max(abs(q.x) - hb.x * sz, abs(q.y) - hb.y * sz) + .010 * smoothstep(0., .25, o) - .0008 * step(o, .001);
+  float t = max(b, abs(q.z) - .125); bool rough = t > .04; if (!rough) t = max(whole(q + vec3(c, 0.), id), b); t *= .85; edge = max(edge, .012); stepOnly = rough || edge < t; return min(t, edge);
+}
+// 3: crystallised. It grows from the place the insignia will take, in facets, along a front that runs ahead in some
+// places and hangs back in others, with loose flakes before it and light in the growing edge
+float grown(vec3 p) {
+  vec2 g = p.xy * 7. + p.z * vec2(2.3, 1.1), i = floor(g), f = fract(g); float a = 9., b = 9., own = 0.;
+  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 o = vec2(float(x), float(y)), h = vec2(h21(i + o), h21(i + o + 7.7)); float d = length(o + h - f); if (d < a) { b = a; a = d; own = h.x; } else b = min(b, d); }
+  float far = length((p.xy - SC) * vec2(1., .72)) * .62 + (n2(p.xy * 2.6 + 3.) - .5) * .55;
+  return uScan * 1.5 - .10 - far - own * .30 - (1. - (b - a)) * .06;                 // above 0: grown
+}
+float crystal(vec3 p, out float id) { float t = whole(p, id); if (t > .08) return t * .8; float g = grown(p); return max(t, clamp(-g * .22, -.05, .05)) * .8; }
+float far1(float d) { stepOnly = true; return d; }
+float arrBox(vec3 p) { vec3 q = abs(p - vec3(0., .5 * (DH.y + FLOOR), 0.)) - vec3(.95, 1.35, .5); return max(q.x, max(q.y, q.z)); }
+float arriving(vec3 p, out float id) { id = 2.; stepOnly = false; if (uScan <= 0.) return 1e3; return uArr < 1.5 ? (arrBox(p) > .1 ? far1(arrBox(p)) : poured(p, id)) : uArr < 2.5 ? assembled(p, id) : crystal(p, id); }
 float map(vec3 p, out float id) {
+  if (uScan < 1. && !asWhole) return arriving(p, id);
   float f = frameD(p), d = doorD(p), i = ironD(p), h = d > .30 ? d - .07 : fitD(toL(p));        // the metalwork is only measured close to the leaf
   id = 1.; float m = f;
   if (d < m) { m = d; id = 2.; }
@@ -119,7 +174,7 @@ float map(vec3 p, out float id) {
 float mapS(vec3 p) { float id; return map(p, id); }
 vec3 nrm(vec3 p) { vec2 e = vec2(.0007, -.0007);
   return normalize(e.xyy * mapS(p + e.xyy) + e.yyx * mapS(p + e.yyx) + e.yxy * mapS(p + e.yxy) + e.xxx * mapS(p + e.xxx)); }
-// march inside the scene's bounds; hits above the scan line are not there yet
+// march inside the scene's bounds
 bool bounds(vec3 ro, vec3 rd, out float t0, out float t1) {
   vec3 c = vec3(0., .05, .45), b = vec3(1.25, 1.35, 1.25), m = 1. / rd, k = abs(m) * b, a = -m * (ro - c) - k, bb = -m * (ro - c) + k;
   t0 = max(max(a.x, a.y), a.z); t1 = min(min(bb.x, bb.y), bb.z); return t1 > max(t0, 0.);
@@ -131,18 +186,15 @@ bool march(vec3 ro, vec3 rd, int N, out float t, out float id) {
   for (int i = 0; i < 110; i++) {
     if (i >= N) break;
     vec3 p = ro + rd * s; float d = map(p, id);
-    if (d < .0004 * (1. + s)) {
-      if (id < 2.8 && p.y > scanH()) { s += .01; continue; }
-      t = s; return true;
-    }
+    if (d < .0004 * (1. + s)) { t = s; return true; }
     s += d * .9; if (s > t1) break;
   }
   return false;
 }
 float shadow(vec3 p, vec3 l) {
   float r = 1., s = .01;
-  for (int i = 0; i < 22; i++) { float id; float d = map(p + l * s, id); if (id < 2.8 && (p + l * s).y > scanH()) d = max(d, .05);
-    if (id < 2.8) r = min(r, max(9. * d / s, smoothstep(.07, .13, d)));   // beyond that the scene only reports a safe step, not a distance
+  for (int i = 0; i < 22; i++) { float id; float d = map(p + l * s, id);
+    if (id < 2.8 && !(uScan < 1. && !asWhole && stepOnly)) r = min(r, max(9. * d / s, smoothstep(.07, .13, d)));   // beyond that the scene only reports a safe step, not a distance
     s += clamp(d, .01, .2); if (r < .01 || s > 3.) break; }
   return clamp(r, 0., 1.);
 }
@@ -154,7 +206,7 @@ float ironSh(vec3 l) {
   float s = sig(q);
   return 1. - uIronA * smoothstep(.2, 1., uIron) * step(-.03, uLift) * mix(.62, .10, smoothstep(0., .7, uLift)) * (1. - smoothstep(-b * .4, b, s));
 }
-float ao(vec3 p, vec3 n) { float a = 0., w = 1.; for (int i = 1; i <= 4; i++) { float h = .008 * float(i * i); a += w * (h - mapS(p + n * h)); w *= .6; } return clamp(1. - a * 9., 0., 1.); }
+float ao(vec3 p, vec3 n) { if (uScan < 1. && uArr > 1.5 && uArr < 2.5) return 1.; float a = 0., w = 1.; for (int i = 1; i <= 4; i++) { float h = .008 * float(i * i); a += w * (h - mapS(p + n * h)); w *= .6; } return clamp(1. - a * 9., 0., 1.); }
 // a soft studio all round: what the lacquer and the floor reflect
 vec3 studio(vec3 r) {
   vec3 c = mix(mix(MIST * .82, CHALK, smoothstep(-.3, .3, r.y)), vec3(1.02), smoothstep(.3, .95, r.y));
@@ -200,13 +252,17 @@ vec3 shade(vec3 p, vec3 rd, float id, out vec3 n) {
   vec3 alb = id < 1.5 ? vec3(.9, .91, .91) : vec3(.95, .955, .95);
   float fill = max(dot(n, normalize(vec3(.5, .25, -1.))), 0.);
   col = alb * (.5 * amb * a + .78 * dif + .22 * fill * a) + studio(r) * fr * .55 * a + .5 * pow(max(dot(r, LK), 0.), 90.) * sh;
+  // while it arrives: wet porcelain, or the light in a closing seam, or in the growing edge
+  if (uScan < 1. && uArr < 1.5) { float wet = 1. - smoothstep(.6, 1., uScan); col = mix(col, col * .93 + studio(r) * (.10 + .9 * fr) * .55 + .7 * pow(max(dot(r, LK), 0.), 60.) * sh, wet); }
+  else if (uScan < 1. && uArr < 2.5) { vec2 c, hb; vec4 k = slab(p.xy, c, hb); float e = min(hb.x - abs(p.x - c.x), hb.y - abs(p.y - c.y)); col += vec3(.95, .98, 1.) * .7 * exp(-max(e, 0.) * 90.) * smoothstep(.45, .8, k.x) * (1. - smoothstep(.85, 1., k.x)); }
+  else if (uScan < 1.) { float g = grown(p); col += (vec3(.55, .80, 1.) * exp(-g * 14.) + vec3(1., .96, .9) * exp(-g * 45.)) * .6 * (1. - smoothstep(.92, 1., uScan)); }
   if (id > 1.5) {
     // light falls off down the leaf, so the flat of it is never one tone
     col *= mix(.90, 1.02, smoothstep(-1.1, 1., l.y)) * mix(1.015, .955, smoothstep(-.5, .5, l.x));
-    if (l.z < -DH.z + .01) {
+    if (l.z < -DH.z + .01 && (uScan >= 1. || uArr > 1.5 || uScan > .9)) {
       // a fine line routed round the face, a hand's width in: a dark cut with a lit lower lip, never thinner than a pixel
       vec2 rq = abs(l.xy) - (DH.xy - .105); float rl = length(max(rq, 0.)) + min(max(rq.x, rq.y), 0.), pw = 1.2 * length(p - RO) / uF, hw = max(.0026, pw * .6);
-      col *= 1. - .5 * min(1., .0026 / hw + .35) * (1. - smoothstep(hw - pw * .5, hw + pw * .5, abs(rl)));
+      col *= 1. - .5 * min(1., .0026 / hw + .35) * (uArr < 1.5 ? smoothstep(.9, 1., uScan) : 1.) * (1. - smoothstep(hw - pw * .5, hw + pw * .5, abs(rl)));
       col += .05 * (1. - smoothstep(0., pw, abs(rl - hw - pw * .5)));
       col *= ironSh(l);
     }
@@ -256,10 +312,12 @@ void main() {
     // the floor: satin, a soft reflection of the door, its shadow and the light that comes under it
     vec3 fp = ro + rd * tf;
     vec3 fl = bg * mix(1., .93, uDim);
-    float sh = mix(1., shadow(fp + vec3(0., .001, 0.), LK), max(uScan, uGhost));
+    asWhole = uArr > 1.5;
+    float sh = mix(1., shadow(fp + vec3(0., .001, 0.), LK), asWhole ? smoothstep(.15, .8, uScan) : smoothstep(0., .1, uScan));
+    asWhole = false;
     float bd = min(frameD(fp + vec3(0., .02, 0.)), doorD(fp + vec3(0., .02, 0.)));
     float cont = exp(-max(bd, 0.) * 22.) * .3 + exp(-max(bd, 0.) * 4.) * .08;
-    fl *= (1. - cont * max(uScan, uGhost)) * (.82 + .18 * sh);
+    fl *= (1. - cont * max(uScan * uScan, uGhost)) * (.82 + .18 * sh);
     // a ghost of the shadow, before anything stands there
     vec2 gq = abs(fp.xz) - vec2(.56, .06); float gd = length(max(gq, 0.));
     fl *= 1. - uGhost * (1. - uScan) * (exp(-gd * 14.) * .3);
@@ -279,21 +337,6 @@ void main() {
   }
   if (!(hit && t < tf)) col = (rd.y >= 0. || tf > 1e8) ? beyond(ro, rd, col) : col;
   if (!(hit && t < tf) && rd.y >= 0.) col = beyond(ro, rd, bg);
-  // the line of light that builds the frame and the door, and the drawing of their edges above it
-  if (uScan > 0. && uScan < 1.) {
-    float tz = (-DH.z - ro.z) / rd.z; vec3 zp = ro + rd * tz;
-    float hs = scanH(), inW = step(abs(zp.x), DH.x + JW);
-    float band = exp(-pow((zp.y - hs) * 34., 2.)) * inW * step(FLOOR, zp.y) * step(zp.y, DH.y + JW);
-    col += vec3(.82, .94, 1.) * band * 1.5;
-    col += vec3(.75, .9, 1.) * exp(-pow((zp.y - hs) * 6., 2.)) * smoothstep(.9, 0., abs(zp.x)) * .12 * inW;
-    float px = 1.4 * tz / uF;
-    vec2 e = abs(zp.xy - vec2(0., .5 * (DH.y + JW + FLOOR))) - vec2(DH.x + JW, .5 * (DH.y + JW - FLOOR));
-    float edge = min(abs(e.x), abs(e.y)); float rect = step(max(e.x, e.y), px);
-    vec2 e2 = abs(zp.xy - vec2(0., .5 * (DH.y + FLOOR))) - vec2(DH.x, .5 * (DH.y - FLOOR));
-    float edge2 = min(abs(e2.x), abs(e2.y)); float rect2 = step(max(e2.x, e2.y), px) * step(FLOOR + .001, zp.y);
-    float wire = (smoothstep(px * 1.3, 0., edge) * rect + smoothstep(px * 1.3, 0., edge2) * rect2) * step(hs, zp.y);
-    col = mix(col, INK * .9, wire * .5 * smoothstep(0., .05, uScan));
-  }
   // the iron's hairline and the spark that draws it
   if (uIronA > 0. && uIron < .999) {
     float zI = -DH.z - uLift - .028 - .024, ti = (zI - ro.z) / rd.z;
