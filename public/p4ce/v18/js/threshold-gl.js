@@ -40,7 +40,7 @@ export const FS = `#version 300 es
 precision highp float;
 uniform vec2 uRes, uC; uniform float uT, uLight;
 uniform sampler2D uSdf;
-uniform vec4 uSpk[56]; uniform vec2 uSpkT[56]; uniform vec3 uCam; uniform float uF, uYaw, uDim, uScan, uGhost, uIron, uLift, uHeat, uBrand, uSet, uBurn, uSmoke, uFlash, uWave, uEmber, uLeak, uOpenA, uIronA, uRays;
+uniform sampler2D uMask; uniform vec4 uSpk[56]; uniform vec2 uSpkT[56]; uniform vec3 uCam; uniform float uF, uYaw, uDim, uScan, uGhost, uIron, uLift, uHeat, uBrand, uSet, uMove, uBurn, uSmoke, uFlash, uWave, uEmber, uLeak, uOpenA, uIronA, uRays;
 out vec4 o;
 const vec3 CHALK = vec3(.949, .953, .937), MIST = vec3(.792, .835, .855), INK = vec3(.09, .11, .122), SKY = vec3(.647, .78, .859);
 // the door and its frame, in metres: the door stands on the floor at y = -1.1, its face toward you at z = -DH.z
@@ -55,6 +55,12 @@ float fbm(vec2 p) { float a = .5, s = 0.; for (int i = 0; i < 5; i++) { s += a *
 float sig(vec2 q) { float d = texture(uSdf, vec2(q.x, -q.y) * .5 + .5).r / 50.; return d + length(max(abs(q) - 1., 0.)); }
 mat2 rot(float a) { float c = cos(a), s = sin(a); return mat2(c, -s, s, c); }
 float box(vec3 p, vec3 b, float r) { vec3 q = abs(p) - b + r; return length(max(q, 0.)) + min(max(q.x, max(q.y, q.z)), 0.) - r; }
+// the insignia as it moves: a drawn mask, sharp in x and softened in y (four taps, so the soft one has no grid in it)
+vec2 moved(vec2 q, float pw) {
+  vec2 u = vec2(q.x, -q.y) / 2.8 + .5; float e = 5. / 512.;
+  float b = textureLod(uMask, u + vec2(e, e), 3.).r + textureLod(uMask, u + vec2(-e, e), 3.).r + textureLod(uMask, u + vec2(e, -e), 3.).r + textureLod(uMask, u - vec2(e, e), 3.).r;
+  return vec2(textureLod(uMask, u, max(0., log2(pw * 512. / 2.8) - .3)).r, b * .25);
+}
 float keyOf(vec2 q) { return fract(atan(-q.y, q.x) / 6.2831853 + .75); }
 float sweep(vec2 q, float f) { float l = clamp((f * 1.35 - keyOf(q)) / .35, 0., 1.); return l * l * (3. - 2. * l); }
 // door space: it turns on its left edge, at the back, away from you
@@ -213,7 +219,7 @@ vec3 shade(vec3 p, vec3 rd, float id, out vec3 n) {
     float g = smoothstep(.006, -.006, s) * uBrand * step(l.z, -DH.z + .02);
     float scorch = smoothstep(.12, 0., s) * (1. - g) * uBrand * step(l.z, -DH.z + .002);
     col = mix(col, col * vec3(.82, .78, .74), scorch * .55 * (.6 + .4 * fbm(q * 9.)));
-    col = mix(col, mix(INK * 1.2, vec3(.2, .15, .12), .45) * (.75 + .5 * fbm(q * 16.)) * (.6 + .4 * dif + .2), g * .95 * (1. - .8 * uLeak));
+    col = mix(col, mix(INK * 1.2, vec3(.2, .15, .12), .45) * (.75 + .5 * fbm(q * 16.)) * (.6 + .4 * dif + .2), g * .95 * (1. - .8 * max(uLeak, uMove)));       // where the iron has moved off its print, the print is pale
     vec3 hot = mix(vec3(1., .32, .05), vec3(1., .86, .6), uBurn * uBurn);
     col += hot * uBurn * (g * 1.6 + scorch * .3 * uBurn);
     col += vec3(1., .98, .95) * uLeak * (g * 1.5 + .5 * smoothstep(.14, 0., s) * (1. - g) * step(l.z, -DH.z + .002));
@@ -221,12 +227,16 @@ vec3 shade(vec3 p, vec3 rd, float id, out vec3 n) {
       // the iron itself, driven in flush: drawn on the face so its edge is as sharp as print, with a narrow bevel that
       // takes the light. It cools from white through orange to black; the bevel dies away as the light comes round it
       float pw = length(p - RO) / uF / SS; vec2 e = vec2(.012, 0.);
+      vec2 mv = uMove > 0. ? moved(q, pw) : vec2(0.);
+      float in1 = mix(smoothstep(pw * .7, -pw * .7, s), mv.x, uMove), si = mix(s, .10 * (.5 - mv.y) - .01, uMove);     // its edge, and roughly how deep inside it we are
       vec2 sl = vec2(sig(q + e.xy) - sig(q - e.xy), sig(q + e.yx) - sig(q - e.yx)) / .024;
-      float bev = smoothstep(-.035, -.005, s) * dot(sl, normalize(vec2(-.55, .8))) * (1. - uLeak);
+      float bev = smoothstep(-.035, -.005, s) * dot(sl, normalize(vec2(-.55, .8))) * (1. - uLeak) * (1. - uMove);
       vec3 ir = INK * (1.25 + .5 * (fbm(q * 30.) - .5) * (1. - uLeak)) + vec3(.16, .17, .18) * max(bev, 0.) - .03 * max(-bev, 0.);
       vec3 hc = mix(vec3(.9, .2, .03), vec3(1.05, .92, .74), uHeat * uHeat);
-      ir = mix(ir, hc * (1.2 + .6 * uHeat), uHeat * (.7 + .3 * smoothstep(-.09, 0., s)));
-      col = mix(col, ir, uSet * smoothstep(pw * .7, -pw * .7, s));
+      ir = mix(ir, hc * (1.2 + .6 * uHeat), uHeat * (.7 + .3 * smoothstep(-.09, 0., si)));
+      // the glow it throws on the door travels with it: its own heat, then the light behind
+      float hl = mv.y * (1. - in1) * uMove * uSet; col += mix(vec3(1., .32, .05), vec3(1., .86, .6), uHeat * uHeat) * hl * uHeat * .9; col += vec3(1., .98, .95) * hl * uLeak * .5;
+      col = mix(col, ir, uSet * in1);
     }
   }
   return col;
@@ -355,4 +365,23 @@ export function sparksAt(t, cam, yaw, F, w, h, seg, st) {
     };
     const a = at(tb), b = at(te); seg.set([a[0], a[1], b[0], b[1]], i * 4); st[i * 2] = px * (heavy ? 2.1 : 1.05) * (0.6 + 0.6 * h2); st[i * 2 + 1] = k;
   }
+}
+
+/** The moving insignia as a mask the picture can read: the pose is drawn on a small canvas and handed over with its mipmaps. */
+export function maskOf(gl, box) {
+  const M = 512, c = document.createElement('canvas'); c.width = c.height = M;
+  const x = c.getContext('2d'), tex = gl.createTexture(), k = M / box;
+  return {
+    tex,
+    draw(paths) {
+      x.setTransform(1, 0, 0, 1, 0, 0); x.fillStyle = '#000'; x.fillRect(0, 0, M, M);
+      x.setTransform(k, 0, 0, k, k * (box - 100) / 2, k * (box - 100) / 2); x.fillStyle = '#fff';
+      for (const d of paths) x.fill(new Path2D(d), 'evenodd');
+      gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.activeTexture(gl.TEXTURE0);
+    },
+  };
 }

@@ -6,9 +6,10 @@
 // application asks five short questions and a password. The door ritual and the Keeper of the old alley are gone;
 // the invitation's state still moves through the same steps (store.chooseDoor, store.keeperAnswer) so the rest of
 // the service is unchanged.
-import { FS, VS, sdfOf, N, sparksAt } from './threshold-gl.js';
+import { FS, VS, sdfOf, N, sparksAt, maskOf } from './threshold-gl.js';
 import * as SND from './threshold-sound.js';
 import { INSIGNIA, glyph } from './insignia.js';
+import { pose, BOX } from './insignia-motion.js';
 import { store } from './store.js';
 import { $, $$, esc } from './ui.js';
 
@@ -26,8 +27,8 @@ const out3 = (k) => 1 - Math.pow(1 - k, 3);
 const RM = matchMedia('(prefers-reduced-motion: reduce)');
 
 // ------------------------------------------------------------------------------------------------ the picture
-const U = ['uRes', 'uC', 'uT', 'uLight', 'uSdf', 'uCam', 'uF', 'uYaw', 'uDim', 'uScan', 'uGhost', 'uIron', 'uLift', 'uHeat', 'uSet', 'uBrand', 'uBurn', 'uSmoke', 'uFlash', 'uWave', 'uEmber', 'uLeak', 'uOpenA', 'uIronA', 'uRays', 'uSpk', 'uSpkT'];
-const fresh = () => ({ yaw: 0, dim: 0, scan: 0, ghost: 0, key: 0, iron: 0, lift: 0.9, heat: 0, brand: 0, set: 0, burn: 0, smoke: 0, flash: 0, wave: 0, ember: -1, leak: 0, open: 0, ironA: 0, rays: 0, light: 0, shake: 0, cam: [0, 0.05, -4.7] });
+const U = ['uRes', 'uC', 'uT', 'uLight', 'uSdf', 'uCam', 'uF', 'uYaw', 'uDim', 'uScan', 'uGhost', 'uIron', 'uLift', 'uHeat', 'uSet', 'uMove', 'uMask', 'uBrand', 'uBurn', 'uSmoke', 'uFlash', 'uWave', 'uEmber', 'uLeak', 'uOpenA', 'uIronA', 'uRays', 'uSpk', 'uSpkT'];
+const fresh = () => ({ yaw: 0, dim: 0, scan: 0, ghost: 0, key: 0, iron: 0, lift: 0.9, heat: 0, brand: 0, set: 0, move: 0, burn: 0, smoke: 0, flash: 0, wave: 0, ember: -1, leak: 0, open: 0, ironA: 0, rays: 0, light: 0, shake: 0, cam: [0, 0.05, -4.7] });
 function createPicture(host) {
   const cv = document.createElement('canvas'); cv.className = 'thr-gl'; cv.setAttribute('aria-hidden', 'true'); host.prepend(cv);
   const gl = cv.getContext('webgl2', { antialias: false, premultipliedAlpha: false, preserveDrawingBuffer: false });
@@ -42,22 +43,23 @@ function createPicture(host) {
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, N, N, 0, gl.RED, gl.FLOAT, new Float32Array(N * N).fill(50));
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   const seg = new Float32Array(56 * 4), spk = new Float32Array(56 * 2);
+  const mask = maskOf(gl, BOX); mask.draw([]);
   let W = 0, H = 0, dpr = 1, q = 1, slow = 0;
   const resize = () => { W = innerWidth; H = innerHeight; dpr = Math.min(devicePixelRatio || 1, 2) * q; cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr); };
   resize();
   return {
-    resize,
+    resize, pose: (paths) => mask.draw(paths),
     sign(id) { gl.bindTexture(gl.TEXTURE_2D, tex); gl.texImage2D(gl.TEXTURE_2D, 0, gl.R16F, N, N, 0, gl.RED, gl.FLOAT, sdfOf(id)); },
     // full Retina sharpness; only a device that keeps missing frames gives up a little resolution, never below 0.7
     pace(dt) { if (dt > 1 / 40) slow++; else slow = Math.max(0, slow - 1); if (slow > 24 && q > 0.72) { q = Math.max(0.7, q * 0.9); slow = 0; resize(); } },
     draw(t, s) {
       gl.viewport(0, 0, cv.width, cv.height); gl.useProgram(p);
       gl.uniform2f(u.uRes, cv.width, cv.height); gl.uniform2f(u.uC, cv.width / 2, cv.height / 2); gl.uniform1f(u.uT, t);
-      gl.uniform1i(u.uSdf, 0); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
+      gl.uniform1i(u.uSdf, 0); gl.uniform1i(u.uMask, 1); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, tex);
       const k = s.shake, c = s.cam;
       gl.uniform3f(u.uCam, c[0] + Math.sin(t * 83) * 0.02 * k, c[1] + Math.cos(t * 71) * 0.02 * k, c[2]);
       gl.uniform1f(u.uF, 0.95 * Math.min(W * 1.25, H) * dpr);
-      for (const [n, v] of [['uLight', s.light], ['uYaw', s.yaw], ['uDim', s.dim], ['uScan', s.scan], ['uGhost', s.ghost], ['uIron', s.iron], ['uLift', s.lift], ['uHeat', s.heat], ['uSet', s.set], ['uBrand', s.brand], ['uBurn', s.burn], ['uSmoke', s.smoke], ['uFlash', s.flash], ['uWave', s.wave], ['uEmber', s.ember], ['uLeak', s.leak], ['uOpenA', s.open], ['uIronA', s.ironA], ['uRays', s.rays]]) gl.uniform1f(u[n], v);
+      for (const [n, v] of [['uLight', s.light], ['uYaw', s.yaw], ['uDim', s.dim], ['uScan', s.scan], ['uGhost', s.ghost], ['uIron', s.iron], ['uLift', s.lift], ['uHeat', s.heat], ['uSet', s.set], ['uMove', s.move], ['uBrand', s.brand], ['uBurn', s.burn], ['uSmoke', s.smoke], ['uFlash', s.flash], ['uWave', s.wave], ['uEmber', s.ember], ['uLeak', s.leak], ['uOpenA', s.open], ['uIronA', s.ironA], ['uRays', s.rays]]) gl.uniform1f(u[n], v);
       if (s.ember >= 0 && s.ember < 2.2) { sparksAt(s.ember, c, s.yaw, 0.95 * Math.min(W * 1.25, H) * dpr, cv.width, cv.height, seg, spk); gl.uniform4fv(u.uSpk, seg); gl.uniform2fv(u.uSpkT, spk); }
       gl.drawArrays(gl.TRIANGLES, 0, 3);
     },
@@ -230,12 +232,16 @@ export async function entry(app) {
     to({ heat: 0 }, 2.8, (k) => 1 - Math.pow(1 - k, 1.6));
     to({ burn: 0 }, 3.0, (k) => 1 - Math.pow(1 - k, 2)); to({ smoke: 0 }, 3.6, io);
     await wait(0.8); if (!alive()) return;
+    // and it moves, still hot, in the way its meaning asks (insignia-motion.js), while that meaning is read
+    G.pose(pose(sym, 1, 0)); to({ move: 1 }, 0.15);
+    const moving = tween(4.2, (k) => { if (phase === 'run') G.pose(pose(sym, 1, k)); }, (k) => k);
     await showWho(sym, 2.4); if (!alive()) return;
     // light comes round the edges of the door and of the insignia, which stands black against it. As the latch gives, the
     // insignia comes free: it stays with you, facing you, while the door swings away with its lit print
     SND.chime();
-    const r0 = brandRect(); cr = r0; carry.innerHTML = glyph(sym);
-    await to({ leak: 1 }, 1.4, io); if (!alive()) return;
+    const r0 = brandRect(); cr = r0; carry.innerHTML = glyph(sym); const svg = carry.firstElementChild; svg.style.overflow = 'visible';
+    await Promise.all([to({ leak: 1 }, 1.4, io), moving]); if (!alive()) return;
+    to({ move: 0 }, 0.15);
     await tween(0.35, (k) => paintCarry(r0, 0.5 * k, 0, k), (k) => k); if (!alive()) return;
     s.set = 0;
     await to({ open: 0.05 }, 0.32, out3); if (!alive()) return;                       // the latch gives; a breath; then it swings
@@ -249,6 +255,7 @@ export async function entry(app) {
       const ink = smooth(0, 0.35, k);
       cr = { x: cx - w / 2, y: cy - w / 2, w };
       paintCarry(cr, 0.5 * (1 - s.light), ink, 1);
+      svg.innerHTML = pose(sym, 2, Math.min(1, k * 1.12)).map((d) => `<path fill-rule="evenodd" d="${d}"/>`).join('');       // once more, as it comes free; still again before it lands
     }, (k) => k);
     await wait(1.1); if (!alive()) return;
     tween(2.5, (k) => { s.cam = [c1[0], lerp(c1[1], 0, k), lerp(c1[2], 0.5, k * k * k)]; }, (k) => k);
@@ -260,7 +267,7 @@ export async function entry(app) {
   skipB.addEventListener('click', async () => {
     if (phase !== 'run') return; skipping = true;
     for (const tw of [...tweens]) { tw.fn(1); tweens.delete(tw); tw.res(); }
-    const inv = store.invitation(); admit(); Object.assign(s, { light: 1, ironA: 0, set: 0, flash: 0, smoke: 0, ember: -1 });
+    const inv = store.invitation(); admit(); Object.assign(s, { light: 1, ironA: 0, set: 0, move: 0, flash: 0, smoke: 0, ember: -1 });
     who.classList.remove('on'); cr = null; carry.style.opacity = 0; application(inv);
   });
 
