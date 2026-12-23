@@ -166,6 +166,8 @@ export const store = {
     db.current = code; write(); return { ok: true, inv: db.invitations[code] };
   },
   leaveInvitation() { db.current = null; write(); },
+  /** Back to the blank entry before an application is sent: the door is walked again on the next visit. */
+  rewind() { const inv = this.invitation(); if (inv && ['door', 'keeper'].includes(inv.state)) { inv.state = 'validated'; delete inv.doorSide; write(); } db.current = null; write(); },
   /** The two doors for this visit: [{side, symbol}]. Sides can swap between visits. */
   doors(reshuffle = false) {
     const inv = this.invitation(); if (!inv) return null;
