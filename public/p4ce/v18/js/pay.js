@@ -29,7 +29,7 @@ export const PAY = {
   notify: {
     endpoint: '',                         // e.g. 'https://formspree.io/f/xxxxxxx'
     extra: {},                            // fields some services want, e.g. { access_key: '...' } for Web3Forms
-    to: 'orders@example.com',           // EXAMPLE. the inbox that receives orders, also used for the email fallback
+    to: 'orders@pr6labs.com',          // the inbox that receives orders (Cloudflare Email Routing forwards it to Outlook), also used for the email fallback
   },
 
   // [OWNER, confirm with an accountant] GST/HST by the province the order ships to. PST and QST are left off until
