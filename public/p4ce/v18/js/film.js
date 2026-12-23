@@ -56,10 +56,10 @@ export async function passage(app, args) {
     app.amb('none');
     const end = () => { m.filmSeen = true; store.save(); app.go(exit); };
     view.innerHTML = `<div class="film-still"><h1 class="title serif">Nine things people worked out, in order.</h1>
-      <p class="actions" style="margin-top:18px"><button class="link" type="button" data-end>${again ? 'Back to your Archive' : 'Skip to the Institute'}</button></p>
+      <p class="actions" style="margin-top:18px"><button class="link" type="button" data-end>${again ? 'Back to your membership' : 'Skip to the Institute'}</button></p>
       <ol>${CHAPTERS.map((c) => `<li>${eraGlyph(c.id)}<span><b>${c.t}</b>${esc(c.l)}<small>${esc(c.w)}</small></span></li>`).join('')}</ol>
       <p class="lead serif" style="margin-top:28px">None of it was one person. All of it was people.</p>
-      <div class="actions"><button class="btn" type="button" id="enter">${again ? 'Back to your Archive' : 'Enter the Institute'}</button></div></div>`;
+      <div class="actions"><button class="btn" type="button" id="enter">${again ? 'Back to your membership' : 'Enter the Institute'}</button></div></div>`;
     $('#enter', view).addEventListener('click', end); $('[data-end]', view).addEventListener('click', end);
     return { title: 'The passage' };
   }

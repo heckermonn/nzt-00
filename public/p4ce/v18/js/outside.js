@@ -468,7 +468,7 @@ const offerFacts = (inv) => `<dl class="kv">
       <dt>Member number</dt><dd>Nine digits, issued when you accept.<span class="note">It identifies you. It is never a password.</span></dd>
       <dt>Metal card</dt><dd>Follows a first qualifying order.<span class="note">A record of admission, not a key. Your account never depends on it.</span></dd>
       <dt>Status</dt><dd>Yours alone. It cannot be sold, exchanged or passed on.</dd></dl>`;
-const offerRights = () => `<p class="note">Proposed. Each one still needs financial and legal sign-off before it becomes a commitment.</p>
+const offerRights = () => `<p class="note">Proposed terms. They are not a commitment until PR6 confirms them.</p>
       <div class="scrollx"><table class="t"><thead><tr><th>Right</th><th>Scope</th><th>Boundary</th></tr></thead><tbody>${RIGHTS.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</tbody></table></div>`;
 const offerForm = () => `<form id="f" novalidate>
         <label class="check"><input type="checkbox" name="t1"><span>I accept the membership terms.<span class="note">[Membership terms, to be supplied by PR6.]</span></span></label>

@@ -8,7 +8,7 @@ import { createKeeper } from './keeper.js';
 import { createSound } from './sound.js';
 import { store, fmtCode, fmtId, DEMO_CODES, DEMO_SEALS } from './store.js';
 import { $, $$, esc, ease, lerpView } from './ui.js';
-import { ALL, SERIES, DISPATCHES, statusOf } from './catalog.js';
+import { ALL, SERIES, DISPATCHES, statusOf, canOrder, cad } from './catalog.js';
 import { ORDER_STATE, DESC } from './institution.js';
 import * as OUT from './outside.js';
 import * as THR from './threshold.js';
@@ -236,6 +236,8 @@ async function route() {
     const here = '#/' + name + (name === 'compass' ? '/index' : '');
     pg.insertAdjacentHTML('afterbegin', `<nav class="subnav" aria-label="Account">${ACCOUNT.map(([h, t]) => `<a href="${h}"${h === here ? ' aria-current="page"' : ''}>${t}</a>`).join('')}</nav>`);
   }
+  // a row of links wider than the phone opens with the current one in view
+  for (const row of $$('.subnav, .sstrip', view)) { const on = $('[aria-current]', row); if (on) { const a = row.getBoundingClientRect(), b = on.getBoundingClientRect(); row.scrollLeft += b.left - a.left - (a.width - b.width) / 2; } }
   document.body.dataset.route = name;
   chrome(); renderProto(); onScroll();
   view.style.transition = app.motion() ? `opacity ${X.fadeIn}s` : 'none'; view.style.opacity = 1; view.classList.remove('leaving');
@@ -273,8 +275,8 @@ function menuCols() {
   const cart = m.cart.reduce((s, l) => s + l.qty, 0), listed = ALL.filter((r) => r.status === 'available').length;
   return [
     ['Shop', [
-      ['#/formulary', 'Shop all', `${ALL.length} records`],
-      ['#/formulary?show=available', 'Available now', `${listed} listed`],
+      ['#/formulary', 'Shop all', `${ALL.length} compounds`],
+      ...(listed < ALL.length ? [['#/formulary?show=available', 'Available now', `${listed} listed`]] : []),
       ['#/order', 'Bag', cart ? `${cart} item${cart > 1 ? 's' : ''}` : 'Empty'],
       ...(o ? [['#/orders/' + o.id, 'Latest order', ORDER_STATE[o.state]]] : []),
     ]],
@@ -301,7 +303,7 @@ function search(q) {
   for (const [href, t, d] of indexItems()) if (t.toLowerCase().includes(q)) out.push([href, t, d]);
   for (const o of m.orders) if (o.id.toLowerCase().includes(q) || 'order'.startsWith(q)) out.push(['#/orders/' + o.id, `Order ${o.id}`, ORDER_STATE[o.state]]);
   for (const s of SERIES) if ((s.n + ' ' + s.f + ' ' + s.d).toLowerCase().includes(q)) out.push(['#/formulary/' + s.c, `${s.n} · ${s.f}`, 'Series']);
-  for (const r of ALL) if ((r.id + ' ' + r.name + ' ' + r.cls + ' ' + r.tags.join(' ') + ' ' + r.lot).toLowerCase().includes(q)) out.push(['#/record/' + r.id, `${r.name} · ${r.id}`, statusOf(r).label]);
+  for (const r of ALL) if ((r.id + ' ' + r.name + ' ' + r.cls + ' ' + r.tags.join(' ') + ' ' + r.lot).toLowerCase().includes(q)) out.push(['#/record/' + r.id, `${r.name} · ${r.id.replace(/-/g, '\u2011')}`, canOrder(r) ? (r.sizes.length > 1 ? 'From ' : '') + cad(r.sizes[0].price) : statusOf(r).label]);
   for (const d of DISPATCHES) if ((d.title + ' ' + d.dek + ' ' + d.kind).toLowerCase().includes(q)) out.push(['#/dispatches/' + d.id, d.title, d.kind]);
   return out.slice(0, 12);
 }

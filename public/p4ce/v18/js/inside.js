@@ -24,9 +24,11 @@ const hashQuery = () => Object.fromEntries(new URLSearchParams((location.hash.sp
 const left = (m) => 5 - m.nominations.filter((n) => n.state !== 'revoked-unused').length;
 const isSaved = (m, k, id) => m.saved.some((s) => s.k === k && s.id === id);
 const toggleSave = (m, k, id) => { const i = m.saved.findIndex((s) => s.k === k && s.id === id); if (i >= 0) m.saved.splice(i, 1); else m.saved.push({ k, id, t: Date.now() }); store.save(); return i < 0; };
-const saveBtn = (m, k, id) => `<button class="link" type="button" data-save="${k}:${id}" aria-pressed="${isSaved(m, k, id)}">${isSaved(m, k, id) ? 'Saved to your Library. Remove' : 'Save to your Library'}</button>`;
-const bindSave = (root, m) => root.addEventListener('click', (e) => { const b = e.target.closest('[data-save]'); if (!b) return; const [k, id] = b.dataset.save.split(':'); const on = toggleSave(m, k, id); b.textContent = on ? 'Saved to your Library. Remove' : 'Save to your Library'; b.setAttribute('aria-pressed', on); });
+const saveBtn = (m, k, id) => `<button class="link" type="button" data-save="${k}:${id}" aria-pressed="${isSaved(m, k, id)}">${isSaved(m, k, id) ? 'Saved. Remove' : 'Save this'}</button>`;
+const bindSave = (root, m) => root.addEventListener('click', (e) => { const b = e.target.closest('[data-save]'); if (!b) return; const [k, id] = b.dataset.save.split(':'); const on = toggleSave(m, k, id); b.textContent = on ? 'Saved. Remove' : 'Save this'; b.setAttribute('aria-pressed', on); });
 
+// "From" only where there is more than one size to choose between
+const priceOf = (r) => (r.sizes.length > 1 ? 'From ' : '') + cad(r.sizes[0].price);
 // One product, the way a store shows it: its picture, its name, and what it costs or why it cannot be bought yet.
 const pcard = (r, o = {}) => {
   const able = canOrder(r);
@@ -34,7 +36,7 @@ const pcard = (r, o = {}) => {
     <span class="pc-pic"><img src="assets/vials/${r.id}.webp" width="456" height="760" alt="" loading="lazy" decoding="async"><span class="pc-no"><i class="tone" style="--tone:${seriesOf(r).tone}" aria-hidden="true"></i>${r.id.slice(-4)}</span>${able ? '' : `<span class="pc-st">${statusOf(r).label}</span>`}</span>
     <span class="pc-t">${r.name}</span>
     <span class="pc-d">${o.series ? seriesOf(r).f : r.cls}</span>
-    <span class="pc-p">${able ? 'From ' + cad(r.sizes[0].price) : r.status === 'library' ? 'Information only' : 'Not yet offered'}</span></a>`;
+    <span class="pc-p">${able ? priceOf(r) : r.status === 'library' ? 'Information only' : 'Not yet offered'}</span></a>`;
 };
 
 // ---------------------------------------------------------------------------------------------- A10 the Atrium: home
@@ -61,22 +63,22 @@ export async function atrium(app) {
       <div class="hero-in">
         <p class="inscription" aria-label="Member ${esc(m.initials.split('').join(' '))}, Generation one">${esc(m.initials.split('').join(' '))} ${glyph(m.lineage)} Generation I</p>
         <h1>What are we pursuing today?</h1>
-        <div class="actions"><a class="btn" href="#/formulary">Shop the Formulary</a>${o ? `<a class="btn ghost" href="#/orders/${o.id}">Order ${o.id} · ${stateOf(o)}</a>` : cart ? `<a class="btn ghost" href="#/order">Open your bag · ${cart}</a>` : '<a class="btn ghost" href="#/formulary?show=available">Available now</a>'}</div>
+        <div class="actions"><a class="btn" href="#/formulary">Shop the Formulary</a>${o ? `<a class="btn ghost" href="#/orders/${o.id}">Your order · ${stateOf(o)}</a>` : cart ? `<a class="btn ghost" href="#/order">Open your bag · ${cart}</a>` : ALL.every(canOrder) ? '' : '<a class="btn ghost" href="#/formulary?show=available">Available now</a>'}</div>
       </div>
       <button class="hero-cue" type="button" id="cue"><span>The store</span><i aria-hidden="true"></i></button>
     </section>
     ${walk ? WALK_HTML() : ''}
     <div class="home-body" id="store">
       <section class="hsec">
-        <header class="sec-h"><div><p class="label">One from each Series</p><h2>From the Formulary</h2></div><a class="more" href="#/formulary">Shop all ${ALL.length}</a></header>
+        <header class="sec-h"><h2>One from each Series</h2><a class="more" href="#/formulary">Shop all ${ALL.length}</a></header>
         <div class="rail" tabindex="0" role="group" aria-label="One from each Series">${listed.map((r) => pcard(r, { series: 1 })).join('')}</div>
       </section>
       ${walk ? '' : `<section class="hsec">
-        <header class="sec-h"><div><p class="label">The Formulary</p><h2>Nine Series</h2></div></header>
+        <header class="sec-h"><h2>Nine Series</h2></header>
         <ol class="sgrid">${SERIES.map((s) => `<li><a class="stile" href="#/formulary/${s.c}"><img src="assets/vials/${s.items[0].id}.webp" width="456" height="760" alt="" loading="lazy" decoding="async"><span class="sg-n">${s.c}</span><span class="sg-t">${s.f}</span><span class="sg-d">${s.items.length} compounds</span></a></li>`).join('')}</ol>
       </section>`}
       <section class="hsec">
-        <header class="sec-h"><div><p class="label">Yours</p><h2>Your account</h2></div></header>
+        <header class="sec-h"><h2>Your account</h2></header>
         <div class="yours">
           ${cell('#/order', 'Bag', cart ? `${cart} item${cart > 1 ? 's' : ''}` : 'Empty', cart ? 'Review and place your order' : 'Nothing in it yet')}
           ${cell(o ? '#/orders/' + o.id : '#/orders', 'Orders', o ? stateOf(o) : 'None yet', o ? `Order ${o.id}` : 'Your orders appear here')}
@@ -85,7 +87,7 @@ export async function atrium(app) {
         </div>
       </section>
       <section class="hsec">
-        <header class="sec-h"><div><p class="label">Reading</p><h2>Dispatches</h2></div><a class="more" href="#/dispatches">All ${DISPATCHES.length}</a></header>
+        <header class="sec-h"><h2>Dispatches</h2><a class="more" href="#/dispatches">All ${DISPATCHES.length}</a></header>
         <ul class="rows">${DISPATCHES.slice(0, 3).map((x) => `<li><a class="row plain" href="#/dispatches/${x.id}"><span><span class="t">${x.title}</span><span class="d">${x.dek}</span></span><span class="m">${x.kind} · ${fmtDate(x.date + 'T12:00:00')}</span></a></li>`).join('')}</ul>
       </section>
       <footer class="foot">
@@ -124,7 +126,7 @@ const WALK_HTML = () => `<div class="walk" id="walk">
       <section class="ch" data-side="r"><div class="ch-in">
         <p class="label">02 · Measured</p>
         <h2>Every lot, on the record.</h2>
-        <p>Each record gives its form, its strength and its lot. The certificate of analysis for a lot sits beside it, so what arrives can be checked against what was ordered.</p>
+        <p>Each record gives its form and its strength. The certificate of analysis for a lot is added to the record when it is published, so what arrives can be checked against what was ordered.</p>
         <dl class="ch-figs"><div><dt>Compounds</dt><dd>${ALL.length}</dd></div><div><dt>Strengths</dt><dd>${ALL.reduce((n, r) => n + r.sizes.length, 0)}</dd></div></dl>
       </div></section>
       <section class="ch" data-side="l"><div class="ch-in">
@@ -183,9 +185,9 @@ const WAYS = [
   { k: 'order', href: '#/order', t: 'Bag', go: 'Open your bag', kw: 'cart basket checkout pay payment' },
   { k: 'orders', href: '#/orders', t: 'Orders', go: 'See your orders', kw: 'past tracking shipped shipping delivery invoice receipt history parcel' },
   { k: 'support', href: '#/support', t: 'Support', go: 'Ask support', kw: 'help contact question problem refund return professional person human' },
-  { k: 'archive', href: '#/archive', t: 'Your Archive', go: 'Open your Archive', kw: 'stele record member number lineage insignia tokens card rights standing account' },
+  { k: 'archive', href: '#/archive', t: 'Membership', go: 'Open your membership', kw: 'stele record member number lineage insignia tokens card rights standing account' },
   { k: 'nominations', href: '#/nominations', t: 'Nominations', go: 'Open Nominations', kw: 'invite invitation refer friend nominate sponsor' },
-  { k: 'index', href: '#/compass/index', t: 'Reading index', go: 'Open your reading index', kw: 'read learn questions preferences focus recovery energy rest sleep calm self-care skin ageing longevity strength knowledge' },
+  { k: 'index', href: '#/compass/index', t: 'Reading guide', go: 'Open your reading guide', kw: 'read learn questions preferences focus recovery energy rest sleep calm self-care skin ageing longevity strength knowledge' },
   { k: 'dispatches', href: '#/dispatches', t: 'Dispatches', go: 'Read the Dispatches', kw: 'articles notes news evidence certificate analysis grades film talk' },
 ];
 const STEP = (2 * Math.PI) / WAYS.length;
@@ -254,7 +256,7 @@ export async function compass(app, args) {
     <span class="wf-you" aria-hidden="true">${glyph(m.lineage)}</span>
     ${WAYS.map((w, i) => `<a class="wf-way" href="${w.href}" data-i="${i}"><span class="t">${w.t}</span>${st[w.k].mark ? `<span class="m" aria-hidden="true">${st[w.k].mark}</span>` : ''}<span class="vh">. ${st[w.k].d}</span></a>`).join('')}`;
   const ways = $$('.wf-way', marks), you = $('.wf-you', marks), line = $('#wl', marks), svg = $('.wf-needle', marks), surf = $('.wf-turn', marks);
-  const cap = () => { const w = WAYS[cur]; $('#wn', view).textContent = w.t; $('#wd', view).textContent = st[w.k].d; const go = $('#wgo', view); go.textContent = w.k === 'index' && !(cp && cp.done) ? 'Set your reading index' : w.go; go.href = w.href; ways.forEach((el, i) => el.classList.toggle('ahead', i === cur)); };
+  const cap = () => { const w = WAYS[cur]; $('#wn', view).textContent = w.t; $('#wd', view).textContent = st[w.k].d; const go = $('#wgo', view); go.textContent = w.k === 'index' && !(cp && cp.done) ? 'Set your reading guide' : w.go; go.href = w.href; ways.forEach((el, i) => el.classList.toggle('ahead', i === cur)); };
   // bring a place ahead by the shorter way round
   const face = (i, quiet) => {
     i = ((i % WAYS.length) + WAYS.length) % WAYS.length;
@@ -319,7 +321,7 @@ async function compassIndex(app, args) {
     if (step === -1) {
       view.innerHTML = `<div class="page"><header><h1 class="title">Choose the direction that deserves your attention.</h1>
         <p class="lead">Five short questions, each one optional. They arrange your reading. They do not diagnose, and they never match a product to a goal.</p></header>
-        <label class="check"><input type="checkbox" id="keep" ${m.compassConsent ? 'checked' : ''}><span>Keep my choices on my record, so my index is here next time.<span class="note">Optional. Without it, your choices last for this visit only.</span></span></label>
+        <label class="check"><input type="checkbox" id="keep" ${m.compassConsent ? 'checked' : ''}><span>Keep my choices on my record, so my guide is here next time.<span class="note">Optional. Without it, your choices last for this visit only.</span></span></label>
         <div class="actions"><button class="btn" type="button" id="start">Begin</button><a class="link" href="#/formulary">Go straight to the Formulary</a></div></div>`;
       $('#keep', view).addEventListener('change', (e) => { m.compassConsent = e.target.checked; if (!m.compassConsent) m.compass = null; store.save(); });
       $('#start', view).addEventListener('click', () => { step = 0; app.sfx('tap'); render(); });
@@ -329,7 +331,7 @@ async function compassIndex(app, args) {
       view.innerHTML = `<div class="page"><div class="steps" aria-hidden="true">${COMPASS_ORDER.map((_, i) => `<i class="${i <= step ? 'on' : ''}"></i>`).join('')}</div>
         <p class="label">Question ${step + 1} of 5</p><h1 class="title" style="margin-top:10px">${Q.q}</h1><p class="lead dim" style="margin-top:12px">${Q.help}</p>
         <div class="opts" role="${Q.multi ? 'group' : 'radiogroup'}" aria-label="${esc(Q.q)}">${Q.opts.map(([v, t]) => `<button class="opt" type="button" role="${Q.multi ? 'checkbox' : 'radio'}" aria-checked="${on(v)}" data-v="${v}">${t}</button>`).join('')}</div>
-        <div class="actions"><button class="btn" type="button" id="next">${step < 4 ? 'Next' : 'See my index'}</button><button class="link" type="button" id="skipq">Skip this question</button>${step > 0 ? '<button class="link" type="button" id="prev">Back</button>' : ''}</div></div>`;
+        <div class="actions"><button class="btn" type="button" id="next">${step < 4 ? 'Next' : 'See my guide'}</button><button class="link" type="button" id="skipq">Skip this question</button>${step > 0 ? '<button class="link" type="button" id="prev">Back</button>' : ''}</div></div>`;
       $('.opts', view).addEventListener('click', (e) => {
         const b = e.target.closest('.opt'); if (!b) return; const v = b.dataset.v; app.sfx('tap', 660 + step * 60);
         if (Q.multi) { const a = c.a[k] || (c.a[k] = []); const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); b.setAttribute('aria-checked', i < 0); } else { c.a[k] = v; $$('.opt', view).forEach((x) => x.setAttribute('aria-checked', x === b)); }
@@ -354,7 +356,7 @@ async function compassIndex(app, args) {
       };
       const first = { learn: 'learn', compare: 'compare', evidence: 'evidence', expert: 'expert' }[c.a.objective] || 'learn';
       const order = [first, ...['learn', 'evidence', 'compare', 'expert'].filter((k) => k !== first)];
-      view.innerHTML = `<div class="page"><header><h1 class="title">Your personal index is ready.</h1><p class="lead">Arranged from what you chose, and nothing else. Change an answer and it rearranges.</p></header>
+      view.innerHTML = `<div class="page"><header><h1 class="title">Your reading guide is ready.</h1><p class="lead">Arranged from what you chose, and nothing else. Change an answer and it rearranges.</p></header>
         ${order.map((k) => sec[k]).join('')}
         <section><h2>Safety</h2><ul class="rows">${SAFETY_OVERVIEW.map((t) => `<li><div class="row plain"><span class="t" style="font-size:var(--s3)">${t}</span></div></li>`).join('')}</ul></section>
         <section><h2>Why you are seeing this</h2><dl class="kv">${COMPASS_ORDER.map((k) => `<dt>${COMPASS[k].q}</dt><dd>${c.a[k] ? (Array.isArray(c.a[k]) ? c.a[k].map((v) => label(k, v)).join(', ') || 'Skipped' : label(k, c.a[k])) : 'Skipped'}</dd>`).join('')}
@@ -366,7 +368,7 @@ async function compassIndex(app, args) {
     if (focus) { const h = $('h1', view); if (h) { h.tabIndex = -1; h.focus({ preventScroll: true }); } window.scrollTo(0, 0); }
   };
   render(false);
-  return { title: 'Reading index', crumb: 'Compass' };
+  return { title: 'Reading guide', crumb: 'Compass' };
 }
 
 // ---------------------------------------------------------------------------------------------- A12 the Formulary
@@ -378,14 +380,14 @@ const nicheRect = (F, i) => {
 // Every case carries its Series' number and name in the picture at all times (a printed strip under the case, as on
 // a laboratory shelf), so nothing has to be hovered to be read. The hover is kept for the case itself: it lights up
 // and its stand turns the next vial to the front.
-const nicheLink = (s, here) => `<a class="niche${here ? ' here' : ''}" href="#/formulary/${s.c}" data-n="${+s.c}" aria-label="${s.n}, ${s.f}"${here ? ' aria-current="page"' : ''}><span class="strip"><i style="--tone:${s.tone}"></i><b>${s.c}</b> ${s.f}</span></a>`;
+const nicheLink = (s, here) => `<a class="niche${here ? ' here' : ''}" href="#/formulary/${s.c}" data-n="${+s.c}" aria-label="${s.n}, ${s.f}"${here ? ' aria-current="page"' : ''}><span class="strip" style="--tone:${s.tone}"><i></i><b>${s.c}</b> ${s.f}</span></a>`;
 const presented = {};
 function present(W3, n) {
   if (!W3) return; const t = performance.now(); if (t - (presented[n] || 0) < 900) return; presented[n] = t;
   W3.turn.set(n, (W3.turn.at(n) + 1) % 3);
 }
 // the nine names along the top of a Series page: where you are, and every other Series one tap away
-const seriesStrip = (here) => `<nav class="sstrip" aria-label="Series">${SERIES.map((s) => `<a href="#/formulary/${s.c}"${s === here ? ' aria-current="page"' : ''}><i style="--tone:${s.tone}"></i><span class="n">${s.c}</span><span class="f">${s.f}</span></a>`).join('')}</nav>`;
+const seriesStrip = (here) => `<nav class="sstrip" aria-label="Series">${SERIES.map((s) => `<a href="#/formulary/${s.c}"${s === here ? ' aria-current="page"' : ''}><i style="--tone:${s.tone}"></i><span class="n">${s.c}</span><span class="f">${s.f.replace(' and ', ' and&nbsp;')}</span></a>`).join('')}</nav>`;
 // on a Series page the other eight cases stay labelled links in the picture (the current one is marked, not linked away)
 function wallLabels(app, c) {
   const marks = app.marks, els = SERIES.map((s) => { const d = document.createElement('div'); d.innerHTML = nicheLink(s, +s.c === c); const a = d.firstChild; marks.appendChild(a); return a; });
@@ -394,7 +396,13 @@ function wallLabels(app, c) {
     a.addEventListener('pointerleave', () => { if (app.world) app.world.setNiche(c); });
     if (+a.dataset.n === c) a.addEventListener('click', (e) => e.preventDefault());
   });
-  return () => { for (const a of els) app.place(a, 'n' + a.dataset.n); };
+  const tags = els.map((a) => $('.strip', a)); let wide = [];
+  document.fonts.ready.then(() => { wide = tags.map((t) => t.offsetWidth); });
+  return () => els.forEach((a, i) => {
+    app.place(a, 'n' + a.dataset.n); const b = app.box('n' + a.dataset.n), r = app.world && app.world.rect; if (!b || !r) return;
+    if (!wide[i]) wide[i] = tags[i].offsetWidth;
+    tags[i].classList.toggle('cut', b.x < r.x - 2 || b.x + wide[i] > r.x + r.w - 4 || b.y + b.h + 30 > r.y + r.h);
+  });
 }
 // Slide by hand: drag the picture and the camera travels with the hand toward the neighbour (the next bay of the
 // cabinet on a Series page, the next vial on the rack on a record). Past a third of the way, or with a flick, that one
@@ -516,8 +524,7 @@ export async function formulary(app, args) {
       <header><p class="label">${series.n}</p><h1 class="title">${series.f}</h1><p class="lead">${series.d}</p></header>
       <div class="pgrid">${series.items.map((r) => pcard(r)).join('')}</div>
       <nav class="pager" aria-label="Other Series"><a href="#/formulary/${prev.c}"><span class="label">${prev.n}</span>${prev.f}</a><a href="#/formulary/${next.c}"><span class="label">${next.n}</span>${next.f}</a></nav>
-      <p class="sample">Names, strengths and prices are the current list. Lots and certificates are still to be attached.</p>
-      <p class="note" style="margin-top:18px">${LABEL_LINE} Supplied to verified institutions only.</p></div>`;
+      <p class="note shop-foot">Lots and certificates are not published yet. ${LABEL_LINE} Supplied to verified institutions only.</p></div>`;
     // looking along the shelf turns the stand, so the vial in front is always the one under the hand
     const cards = $$('.pcard', view), mark = (k) => cards.forEach((a, j) => a.classList.toggle('at-front', j === k));
     const front = (k) => { if (W3) W3.turn.set(+series.c, k % 3); mark(k); };
@@ -539,15 +546,14 @@ export async function formulary(app, args) {
   const hq = hashQuery();
   const FILTERS = [['all', 'All'], ['available', 'Available now'], ['review', 'In review'], ['library', 'Library only']].filter(([k]) => k === 'all' || (ALL.some((r) => r.status === k) && ALL.some((r) => r.status !== k)));
   let filter = FILTERS.some(([k]) => k === hq.show) ? hq.show : 'all', q = '';
-  view.innerHTML = `<div class="page shop"><header><p class="label">Shop</p><h1 class="title">The Formulary</h1><p class="lead">${ALL.length} compounds in nine Series.</p></header>
+  view.innerHTML = `<div class="page shop"><header><h1 class="title">The Formulary</h1><p class="lead">${ALL.length} compounds in nine Series.</p></header>
     <div class="shop-tools">
       <div class="field"><label class="sr" for="fq">Search the shop</label><input id="fq" type="search" placeholder="Search by name, number or class" autocomplete="off"></div>
       <div class="chips" role="group" aria-label="Show"${FILTERS.length < 2 ? ' hidden' : ''}>${FILTERS.map(([k, t]) => `<button class="chip" type="button" aria-pressed="${k === filter}" data-f="${k}">${t}</button>`).join('')}</div>
     </div>
     <p class="note" id="cnt" aria-live="polite"></p>
     <div id="out"></div>
-    <p class="sample">Names, strengths and prices are the current list, in Canadian dollars. Lots and certificates are still to be attached.</p>
-    <p class="note" style="margin-top:18px">${LABEL_LINE} Supplied to verified institutions only.</p></div>`;
+    <p class="note shop-foot">Prices are in Canadian dollars. Lots and certificates are not published yet. ${LABEL_LINE} Supplied to verified institutions only.</p></div>`;
   const out = $('#out', view), cnt = $('#cnt', view);
   const draw = () => {
     if (filter === 'all' && !q) {
@@ -606,9 +612,13 @@ export async function record(app, args) {
   // this page overrides it and is remembered for every record.
   const cp = (m.compassConsent && m.compass) || session, ans = (cp && cp.done && cp.a) || {};
   const SECT = {
-    checks: ['Checks on file', `<p class="note">${statusOf(r).long}</p><ul class="checks">${CHECKS.map(([kk, t]) => `<li class="${r.checks[kk] ? '' : 'no'}"><span>${t}</span><b>${r.checks[kk] ? 'On file' : 'Not on file'}</b></li>`).join('')}</ul>`],
+    checks: ['Checks', `<p class="note">${statusOf(r).long}</p><ul class="checks">${CHECKS.map(([kk, t]) => `<li class="${r.checks[kk] ? '' : 'no'}"><span>${t}</span><b>${r.checks[kk] ? 'Document to follow' : 'Not on file'}</b></li>`).join('')}</ul>`],
   };
-  for (const [h, rows] of recordFields(r)) SECT[h.toLowerCase()] = [h, `<dl class="kv">${rows.map(([kk, v]) => `<dt>${kk}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`];
+  // a value still in [brackets] in the catalogue has not been supplied: it is named as not published, never shown raw
+  for (const [h, rows] of recordFields(r)) {
+    const has = rows.filter(([, v]) => !v.includes('[')), owed = rows.filter(([, v]) => v.includes('[')).map(([kk]) => (/^[A-Z][a-z]/.test(kk) ? kk[0].toLowerCase() + kk.slice(1) : kk));
+    SECT[h.toLowerCase()] = [h, `${has.length ? `<dl class="kv">${has.map(([kk, v]) => `<dt>${kk}</dt><dd>${esc(v)}</dd>`).join('')}</dl>` : ''}${owed.length ? `<p class="note owed">Not published yet: ${esc(owed.join(', '))}.</p>` : ''}`];
+  }
   const arrange = () => {
     let o = [...(REC_ORDER[ans.objective] || REC_ORDER.none)];
     const lead = (key) => { o = [key, ...o.filter((x) => x !== key)]; };
@@ -618,12 +628,12 @@ export async function record(app, args) {
   };
   const openCount = ans.depth === 'detailed' ? 99 : ans.depth === 'overview' ? 1 : 2;
   const why = () => (m.recordFirst && SECT[m.recordFirst] ? `${SECT[m.recordFirst][0]} first, as you chose here. `
-    : ans.objective || ans.depth || ans.safety ? `In the order your reading index set${ans.objective ? ': you asked to ' + REC_WHY[ans.objective] : ''}${ans.depth ? (ans.objective ? ', ' : ': ') + (ans.depth === 'detailed' ? 'in detail' : 'as a concise overview') : ''}${ans.safety === 'overview' || ans.safety === 'professional' ? (ans.objective || ans.depth ? ', with safety first' : ': safety first') : ''}. `
-    : 'In the standard order. ');
-  const below = () => `<div class="arrange"><p class="note">${why()}<a href="#/compass/${cp && cp.done ? 'edit' : 'index'}">${cp && cp.done ? 'Change my answers' : 'Let your reading index arrange it'}</a></p>
-      <label class="firstpick"><span>Show first</span><select id="first"><option value="">${cp && cp.done ? 'What my reading index says' : 'The standard order'}</option>${Object.keys(SECT).map((key) => `<option value="${key}"${m.recordFirst === key ? ' selected' : ''}>${SECT[key][0]}</option>`).join('')}</select></label></div>
-    ${arrange().map((key, i) => `<details class="fold" data-k="${key}"${i < openCount ? ' open' : ''}><summary><h2>${SECT[key][0]}</h2></summary>${SECT[key][1]}</details>`).join('')}`;
-  const z0 = able ? r.sizes[0] : null;
+    : ans.objective || ans.depth || ans.safety ? `In the order your reading guide set${ans.objective ? ': you asked to ' + REC_WHY[ans.objective] : ''}${ans.depth ? (ans.objective ? ', ' : ': ') + (ans.depth === 'detailed' ? 'in detail' : 'as a concise overview') : ''}${ans.safety === 'overview' || ans.safety === 'professional' ? (ans.objective || ans.depth ? ', with safety first' : ': safety first') : ''}. `
+    : 'Details are in the standard order. ');
+  const below = () => `${folds()}<div class="arrange"><p class="note">${why()}<a href="#/compass/${cp && cp.done ? 'edit' : 'index'}">${cp && cp.done ? 'Change my answers' : 'Let your reading guide arrange them'}</a></p>
+      <label class="firstpick"><span>Show first</span><select id="first"><option value="">${cp && cp.done ? 'What my reading guide says' : 'The standard order'}</option>${Object.keys(SECT).map((key) => `<option value="${key}"${m.recordFirst === key ? ' selected' : ''}>${SECT[key][0]}</option>`).join('')}</select></label></div>`;
+  const folds = () => `${arrange().map((key, i) => `<details class="fold" data-k="${key}"${i < openCount ? ' open' : ''}><summary><h2>${SECT[key][0]}</h2></summary>${SECT[key][1]}</details>`).join('')}`;
+  const z0 = able ? r.sizes[0] : null; let watch = null;
   view.innerHTML = `<div class="page"><nav class="crumbs" aria-label="You are here"><a href="#/formulary">Shop</a><a href="#/formulary/${s.c}">${s.f}</a><span aria-current="page">${r.name}</span></nav>
     <div class="rec-head"><div><h1 class="title">${r.name}</h1><p class="lead dim" style="margin-top:8px"><span class="mono">${r.id}</span> · ${r.cls}, ${r.form.toLowerCase()}</p><p style="margin-top:14px">${tag(r)}</p></div>
       <img src="assets/vials/${r.id}.webp" width="180" height="300" alt="A sealed glass vial on its stand, with a printed label reading ${r.id}, ${esc(r.name)}." loading="lazy">
@@ -637,18 +647,21 @@ export async function record(app, args) {
     : `<div class="buy"><p><strong>This record cannot be ordered.</strong></p><p class="note" style="margin-top:6px">${r.status === 'library' ? 'It is a research library entry: information only, and not an offer for sale.' : 'Its compliance review is still open.'} Not on file: ${missing.join(', ')}. Until every check is on file, the order service refuses it.</p></div>`}</div>
     <nav class="stand" aria-label="Other records in this Series"><span class="label">In this Series</span>${s.items.map((x, i) => `<a href="#/record/${x.id}"${i === k ? ' aria-current="page"' : ''}><span class="n">${x.id.slice(-4)}</span>${esc(x.name)}</a>`).join('')}</nav>
     <div id="below">${below()}</div>
-    <p class="sample">Values in [brackets] are for PR6 to supply. Nothing here states a dose, a use in people or animals, or an effect.</p>
-    <div class="actions">${saveBtn(m, 'record', r.id)}<a class="link" href="#/support?topic=other&about=${r.id}">Ask about this record</a></div></div>`;
+    <p class="note" style="margin-top:28px;max-width:62ch">Nothing here states a dose, a use in people or animals, or an effect.</p>
+    <div class="actions">${saveBtn(m, 'record', r.id)}<a class="link" href="#/support?topic=other&about=${r.id}">Ask about this record</a></div></div>${able ? `<div class="buybar" id="buybar"><span id="bb-t">${z0.q} ${z0.u} · ${cad(z0.price)}</span><button class="btn" type="button" id="bb-b">Add to bag</button></div>` : ''}`;
   bindSave(view, m);
   $('#below', view).addEventListener('change', (e) => {
     if (e.target.id !== 'first') return;
     m.recordFirst = e.target.value || null; store.save();
     $('#below', view).innerHTML = below(); $('#first', view).focus();
-    app.announce(m.recordFirst ? `${SECT[m.recordFirst][0]} now comes first on every record.` : 'Back to the order your reading index set.');
+    app.announce(m.recordFirst ? `${SECT[m.recordFirst][0]} now comes first on every record.` : 'Back to the order your reading guide set.');
   });
   if (able) {
-    let si = 0, qty = 1; const f = $('#buy', view);
-    const sum = () => { const z = r.sizes[si]; $('#qty', f).textContent = qty; $('#sum', f).textContent = qty > 1 ? `${qty} × ${z.q} ${z.u} · ${cad(z.price * qty)}` : cad(z.price); };
+    let si = 0, qty = 1; const f = $('#buy', view), bar = $('#buybar', view), own = $('[type=submit]', f);
+    // on a phone the price and the button stay in reach while the form's own button is off the screen
+    $('#bb-b', view).addEventListener('click', () => { if (bar.classList.contains('done')) app.go('#/order'); else f.requestSubmit(); });
+    if ('IntersectionObserver' in window) { watch = new IntersectionObserver(([e]) => bar.classList.toggle('up', !e.isIntersecting), { rootMargin: '-56px 0px 0px 0px' }); watch.observe(own); }
+    const sum = () => { const z = r.sizes[si]; $('#qty', f).textContent = qty; bar.classList.remove('done'); $('#bb-t', view).textContent = `${z.q} ${z.u} · ${cad(z.price * qty)}`; $('#bb-b', view).textContent = 'Add to bag'; $('#sum', f).textContent = qty > 1 ? `${qty} × ${z.q} ${z.u} · ${cad(z.price * qty)}` : cad(z.price); };
     f.addEventListener('click', (e) => {
       const b = e.target.closest('[role=radio]'), q = e.target.closest('[data-q]');
       if (b) { si = +b.dataset.i; $$('[role=radio]', f).forEach((x) => x.setAttribute('aria-checked', x === b)); sum(); }
@@ -659,13 +672,14 @@ export async function record(app, args) {
       const z = r.sizes[si], line = m.cart.find((l) => l.id === r.id && l.q === z.q);
       if (line) line.qty = Math.min(9, line.qty + qty); else m.cart.push({ id: r.id, q: z.q, u: z.u, price: z.price, qty });
       store.save(); app.chrome(); app.sfx('tap');
-      $('#added', view).innerHTML = `Added ${qty} × ${z.q} ${z.u}. <a href="#/order">View your bag</a>`;
+      $('#added', view).innerHTML = `<span>Added ${qty} × ${z.q} ${z.u}.</span><a class="btn ghost" href="#/order">View your bag</a>`;
+      bar.classList.add('done'); $('#bb-t', view).textContent = `Added ${qty} × ${z.q} ${z.u}`; $('#bb-b', view).textContent = 'View bag';
     });
   }
   // turning the stand by hand opens the record that comes to the front
   // the rack by hand: slide along it to the next vial and its record opens
   const placeT = vialSlider(app, +s.c, k, s.items.length, (kk) => { if (kk !== k && s.items[kk]) app.go('#/record/' + s.items[kk].id); });
-  return { title: r.name, crumb: 'Shop', after: placeT, leave: () => { if (W3) { W3.setNiche(0); W3.turn.set(+s.c, -1); } } };
+  return { title: r.name, crumb: 'Shop', after: placeT, leave: () => { if (watch) watch.disconnect(); if (W3) { W3.setNiche(0); W3.turn.set(+s.c, -1); } } };
 }
 
 // ---------------------------------------------------------------------------------------------- order list and orders (A15)
@@ -679,15 +693,15 @@ export async function order(app) {
     if (!lines.length) { view.innerHTML = `<div class="page"><header><h1 class="title">Your bag</h1><p class="lead">Nothing in it yet.</p></header><div class="actions"><a class="btn" href="#/formulary">Shop the Formulary</a><a class="link" href="#/orders">Past orders</a></div></div>`; return; }
     const totals = (prov) => { const q = quote(total, prov); return `<div class="sum"><div><span>Subtotal</span><span class="mono">${cad(q.subtotal)}</span></div>
         <div><span>Shipping${PAY.shipping.note && !q.ship ? `<span class="note">${PAY.shipping.note}</span>` : ''}</span><span class="mono">${cad(q.ship)}</span></div>
-        <div><span>${q.taxKnown ? q.taxName : 'Tax'}${q.taxKnown ? '' : '<span class="note">Worked out when you choose the province below</span>'}</span><span class="mono">${q.taxKnown ? cad(q.tax) : '—'}</span></div></div>
-        <div class="total"><span>Total</span><span class="mono">${cad(q.total)}</span></div>`; };
+        <div><span>${q.taxKnown ? q.taxName : 'Tax'}${q.taxKnown ? '' : '<span class="note">Worked out when you choose the province below</span>'}</span><span class="mono">${q.taxKnown ? cad(q.tax) : 'To come'}</span></div></div>
+        <div class="total"><span>${q.taxKnown ? 'Total' : 'Total before tax'}</span><span class="mono">${cad(q.total)}</span></div>`; };
     view.innerHTML = `<div class="page"><header><h1 class="title">Your bag</h1></header>
-      <ul class="rows">${lines.map((l, i) => `<li><div class="row"><span class="n">${l.id.slice(-4)}</span><span><a class="t" href="#/record/${l.id}" style="text-decoration:none">${l.r.name}</a><span class="d">${l.q} ${l.u} · ${cad(l.price)} each${canOrder(l.r) ? '' : ' · no longer orderable'}</span>
+      <ul class="rows">${lines.map((l, i) => `<li><div class="row priced"><span class="n">${l.id.slice(-4)}</span><span><a class="t" href="#/record/${l.id}" style="text-decoration:none">${l.r.name}</a><span class="d">${l.q} ${l.u} · ${cad(l.price)} each${canOrder(l.r) ? '' : ' · no longer orderable'}</span>
         <span class="actions" style="margin-top:10px"><span class="qty" role="group" aria-label="Quantity of ${l.r.name}"><button type="button" data-q="-1" data-i="${i}" aria-label="One fewer">−</button><span aria-live="polite">${l.qty}</span><button type="button" data-q="1" data-i="${i}" aria-label="One more">+</button></span><button class="link small" type="button" data-rm="${i}">Remove</button></span></span>
         <span class="m">${cad(l.price * l.qty)}</span></div></li>`).join('')}</ul>
       <div id="totals" aria-live="polite">${totals(a.prov)}</div>
       <form id="f" novalidate><section><h2>Where it goes</h2><p class="note">Orders ship to the verified institution, ${esc(m.inst.name)}, and never to a home address.</p>
-        ${field('po', 'Purchase order or reference. Optional', `type="text" value=""`)}
+        ${field('po', 'Purchase order or reference (optional)', `type="text" value=""`)}
         ${field('line', 'Institution street address', `type="text" autocomplete="address-line1" value="${esc(a.line || '')}"`)}
         <div class="cols">${field('city', 'City', `type="text" autocomplete="address-level2" value="${esc(a.city || '')}"`)}${field('postal', 'Postal code', `type="text" autocomplete="postal-code" value="${esc(a.postal || '')}"`)}</div>
         <div class="field"><label for="prov">Province or territory</label><select id="prov" autocomplete="address-level1"><option value="">Choose</option>${PROV.map((p) => `<option${a.prov === p ? ' selected' : ''}>${p}</option>`).join('')}</select><p class="err" id="prov-e" role="alert"></p></div></section>
@@ -697,11 +711,13 @@ export async function order(app) {
         <p class="err" id="place-e" role="alert"></p>
         ${store.remote ? '<p class="note">A person checks every item against its record and confirms the payment before anything is packed.</p>' : '<p class="sample">PROTOTYPE. Nothing ships from this preview. In the live service a person checks every item against its record and confirms the payment before anything is packed.</p>'}</form></div>`;
     $('#prov', view).addEventListener('change', (e) => { $('#totals', view).innerHTML = totals(e.target.value); $('#paynote', view).innerHTML = method().checkout(quote(total, e.target.value)); });
+    const mend = (e) => { const el = e.target, er = el.id && $('#' + el.id + '-e', view); if (!er) return; er.textContent = ''; el.removeAttribute('aria-invalid'); };
+    $('#f', view).addEventListener('input', mend); $('#f', view).addEventListener('change', mend);
     $('#f', view).addEventListener('submit', async (e) => {
       e.preventDefault(); const g = (id) => $('#' + id, view).value.trim();
       const good = [setErr(view, 'line', g('line').length < 4 ? 'Enter a street address.' : ''), setErr(view, 'city', g('city') ? '' : 'Enter a city.'), setErr(view, 'postal', /^[A-Za-z]\d[A-Za-z][ -]?\d[A-Za-z]\d$/.test(g('postal')) ? '' : 'Enter a Canadian postal code, like K1A 0B1.')];
-      $('#prov-e', view).textContent = g('prov') ? '' : 'Choose a province or territory.';
-      $('#ack-e', view).textContent = $('#ack', view).checked ? '' : 'Please confirm you have read the label statement.';
+      setErr(view, 'prov', g('prov') ? '' : 'Choose a province or territory.');
+      setErr(view, 'ack', $('#ack', view).checked ? '' : 'Please confirm you have read the label statement.');
       const blocked = lines.filter((l) => !canOrder(l.r));
       if (blocked.length) { $('#ack-e', view).textContent = `${blocked.map((l) => l.r.name).join(', ')} can no longer be ordered. Remove it to continue.`; return; }
       if (good.includes(false) || !g('prov') || !$('#ack', view).checked) { const bad = $('[aria-invalid=true]', view); if (bad) bad.focus(); return; }
@@ -748,13 +764,13 @@ export async function orders(app, args) {
         <div class="actions" style="margin-top:14px"><a class="btn${o.pay.sent ? ' ghost' : ''}" id="mail" href="${mailto(o, m)}">${o.pay.sent ? 'Email it again' : 'Email the order to PR6'}</a>${o.pay.sent ? '<span class="note">Opened in your email. Thank you.</span>' : ''}</div>
         <p class="note" style="margin-top:10px">No email app on this device? Write to ${esc(PAY.notify.to)} with the reference ${o.pay.ref}.</p></div>`}</section>` : ''}
     ${o.qualifying ? `<p class="notice">This was your first qualifying order. Your metal card is ${m.card === 'active' ? 'with you' : 'being made'}, and <a href="#/nominations">five nominations</a> are open.</p>` : ''}
-    <section><h2>Delivery</h2><dl class="kv"><dt>Tracking</dt><dd class="mono">${o.state >= 3 ? o.track : 'Issued when the carrier has it'}<span class="note">Sample number. The live service links the carrier's own page.</span></dd>
+    <section><h2>Delivery</h2><dl class="kv"><dt>Tracking</dt><dd>${o.state >= 3 ? `<span class="mono">${o.track}</span>${store.remote ? '' : '<span class="note">Sample number.</span>'}` : 'Issued when the carrier has your parcel'}</dd>
       <dt>Ships to</dt><dd>${esc(m.inst.name)}<span class="note" style="font-family:var(--sans)">${esc([a.line, a.city, a.prov, a.postal].filter(Boolean).join(', ') || 'On file')}</span></dd>${o.po ? `<dt>Your reference</dt><dd class="mono">${esc(o.po)}</dd>` : ''}</dl></section>
-    <section><h2>Items</h2><ul class="rows">${o.lines.map((l) => `<li><a class="row" href="#/record/${l.id}"><span class="n">${l.id.slice(-4)}</span><span><span class="t">${esc(l.name)}</span><span class="d">${l.q} ${l.u} · ${l.qty} × ${cad(l.price)}</span></span><span class="m">${cad(l.price * l.qty)}</span></a></li>`).join('')}</ul>
+    <section><h2>Items</h2><ul class="rows">${o.lines.map((l) => `<li><a class="row priced" href="#/record/${l.id}"><span class="n">${l.id.slice(-4)}</span><span><span class="t">${esc(l.name)}</span><span class="d">${l.q} ${l.u} · ${l.qty} × ${cad(l.price)}</span></span><span class="m">${cad(l.price * l.qty)}</span></a></li>`).join('')}</ul>
       ${o.subtotal != null ? `<div class="sum"><div><span>Subtotal</span><span class="mono">${cad(o.subtotal)}</span></div><div><span>Shipping</span><span class="mono">${cad(o.ship)}</span></div><div><span>${esc(o.taxName)}</span><span class="mono">${cad(o.tax)}</span></div></div>` : ''}
       <div class="total"><span>${o.subtotal != null ? 'Total' : 'Subtotal'}</span><span class="mono">${cad(o.total)}</span></div>
       <p class="note" style="margin-top:10px">Payment: ${o.pay ? `${method().label}, ${owe ? 'awaiting' : 'received ' + fmtDate(o.pay.paidAt)}` : 'on file'}.</p></section>
-    <section><h2>If something is wrong</h2><p>Returns and refunds: [conditions, to be supplied]. Your consumer rights are not changed by membership.</p>
+    <section><h2>If something is wrong</h2><p>Ask support about a return or a refund for this order. Your consumer rights are not changed by membership.</p>
       <div class="actions" style="margin-top:14px"><a class="btn ghost" href="#/support?topic=order&about=${o.id}">Contact support about this order</a></div></section></div>`;
   $('.page', view).addEventListener('click', async (e) => {
     const c = e.target.closest('[data-copy]'), ml = e.target.closest('#mail');
@@ -797,12 +813,12 @@ export async function archive(app) {
     <section><h2>Journey tokens</h2><ul class="tokens">${TOKENS.map(([id, n, d]) => { const h = m.tokens.find((t) => t.id === id); return `<li class="${h ? 'held' : ''}"><b>${n}</b><span class="small">${d}${h ? ' Recorded ' + fmtDate(h.t) + '.' : ' Not yet recorded.'}</span></li>`; }).join('')}</ul>
       <p class="note" style="margin-top:12px;max-width:62ch">Tokens mark milestones and contribution. They cannot be bought, traded or earned by ordering, and nobody else can see them.</p></section>
     <section><h2>Standing</h2><p style="max-width:62ch">${STANDINGS.join(', ')}. Standing recognises conduct and documented contribution, not the date you joined or what you order. The criteria are published before launch. There is no ranking and no list of members.</p></section>
-    <section><h2>Founding rights</h2><p class="note">Proposed. Each one still needs financial and legal sign-off before it becomes a commitment.</p>
+    <section><h2>Founding rights</h2><p class="note">Proposed terms. They are not a commitment until PR6 confirms them.</p>
       <div class="scrollx"><table class="t"><thead><tr><th>Right</th><th>Scope</th><th>Boundary</th></tr></thead><tbody>${RIGHTS.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</tbody></table></div></section>
     <section><h2>Generations</h2><div class="scrollx"><table class="t"><thead><tr><th>Generation</th><th>Name</th><th>Places</th><th>Status</th></tr></thead><tbody>${GENERATIONS.map((g) => `<tr><td>${g.n}</td><td>${g.name}</td><td class="mono">${g.cap}</td><td>${g.status}</td></tr>`).join('')}</tbody></table></div>
       <p class="note" style="margin-top:12px;max-width:62ch">A generation closes for good when its places are accepted. Places that are later vacated are not refilled. Possibility is infinite. Capacity is not.</p></section>
     <section><h2>The threshold</h2><div class="actions" style="margin-top:0"><a class="btn ghost" href="#/passage/again">Watch the film again</a></div>
-      <details class="more"><summary>What the Keeper said</summary><div>${KEEPER_LINES.map((l) => `<p class="serif" style="font-size:var(--s4);color:var(--fg)">${l}</p>`).join('')}<p>${answer ? `You answered: ${answer}.` : 'You did not answer, which was allowed.'} The answer was never part of your review.</p></div></details></section></div>`;
+      ${inv.pursuit ? `<details class="more"><summary>What the Keeper said</summary><div>${KEEPER_LINES.map((l) => `<p class="serif" style="font-size:var(--s4);color:var(--fg)">${l}</p>`).join('')}<p>${answer ? `You answered: ${answer}.` : 'You did not answer, which was allowed.'} The answer was never part of your review.</p></div></details>` : ''}</section></div>`;
   return { title: 'Membership', crumb: 'Account' };
 }
 
@@ -827,7 +843,7 @@ export async function nominations(app) {
       <section><h2>How it works</h2><ul class="rows">${[
     'PR6 chooses your nominee’s insignia from the generation that is open. It is not inherited from yours.',
     'The code is single-use and goes only to them. You never see it, so it cannot be copied or passed on by mistake.',
-    'They go through the same doors, the same application and the same review as you did.',
+    'They go through the same door, the same application and the same review as you did.',
     'Your name is linked to the invitation for administrative audit only. It is never shown publicly and confers no rank.',
     'An invitation you withdraw before it is opened returns to your allowance. Once opened, it stays counted, whatever the outcome.',
   ].map((t) => `<li><div class="row plain"><span class="t" style="font-size:var(--s3)">${t}</span></div></li>`).join('')}</ul></section></div>`;
@@ -871,7 +887,7 @@ export async function support(app) {
       <section><h2>Good to know</h2><dl class="kv">
         <dt>Account recovery</dt><dd>By your verified email. The metal card and the member number are never needed, and never enough.</dd>
         <dt>Invitations</dt><dd>If a seal or code is damaged or hard to read, we can describe it to you or reissue the invitation after checking it is yours.</dd>
-        <dt>Refunds and returns</dt><dd>[Conditions, to be supplied.] Membership does not change your consumer rights.</dd>
+        <dt>Refunds and returns</dt><dd>Ask us about the order in question. Membership does not change your consumer rights.</dd>
         <dt>Your data</dt><dd>You can ask to see, correct or delete what PR6 holds about you.</dd>
         <dt>Complaints</dt><dd>Nothing about membership or its discretion limits your right to complain, to report a safety concern to a regulator, or to take professional advice.</dd>
         <dt>Health questions</dt><dd>PR6 does not give dosing, treatment or regimen guidance. Support can point you to the right kind of professional.</dd></dl></section></div>`;
@@ -893,15 +909,15 @@ export async function support(app) {
 export async function account(app) {
   const m = store.member(), ok = app.live(), view = app.view;
   await plain(app); if (!ok()) return null;
-  view.innerHTML = `<div class="page"><header><h1 class="title">Account</h1></header>
+  view.innerHTML = `<div class="page"><header><h1 class="title">Settings</h1></header>
     <dl class="kv"><dt>Name</dt><dd>${esc(m.name)}</dd><dt>Email</dt><dd>${esc(m.email)}<span class="note">Verified. This is how you sign in and how you recover your account.</span></dd>
       <dt>Member number</dt><dd class="mono">${fmtId(m.id)}</dd><dt>Sign-in</dt><dd>Email and password${m.passkey ? '. A passkey will be offered on this device.' : ''}</dd></dl>
     <section><h2>Password</h2><form id="pf" novalidate>${field('npass', 'New password', 'type="password" autocomplete="new-password"', 'At least 10 characters.')}
       <div class="actions"><button class="btn ghost" type="submit">Change password</button><span class="note" id="pf-ok" role="status"></span></div></form></section>
-    <section><h2>Movement and sound</h2><fieldset style="margin-top:0"><legend>Movement</legend>
-      ${[['auto', 'Follow my device setting'], ['explore', 'Explore: rooms move, with authored transitions'], ['direct', 'Direct: still pictures, instant pages']].map(([v, t]) => `<label class="check"><input type="radio" name="amotion" value="${v}" ${(store.prefs.motion || 'auto') === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset>
-      <p class="note" style="margin-top:14px">Sound is off until you turn it on with the control at the top of the page. Nothing that matters is carried by sound alone.</p></section>
-    <section><h2>Privacy</h2><label class="check"><input type="checkbox" id="cc" ${m.compassConsent ? 'checked' : ''}><span>Keep my reading index answers on my record.<span class="note">Turning this off deletes the stored choices now.</span></span></label>
+    <section><h2>Motion and sound</h2><fieldset style="margin-top:0"><legend>Motion</legend>
+      ${[['auto', 'Follow my device'], ['explore', 'Full motion'], ['direct', 'Reduced: still pictures, instant pages']].map(([v, t]) => `<label class="check"><input type="radio" name="amotion" value="${v}" ${(store.prefs.motion || 'auto') === v ? 'checked' : ''}><span>${t}</span></label>`).join('')}</fieldset>
+      <p class="note" style="margin-top:14px">Sound is off until you turn it on in the menu. Nothing that matters is carried by sound alone.</p></section>
+    <section><h2>Privacy</h2><label class="check"><input type="checkbox" id="cc" ${m.compassConsent ? 'checked' : ''}><span>Keep my reading guide answers on my record.<span class="note">Turning this off deletes the stored choices now.</span></span></label>
       <div class="actions"><button class="btn ghost" type="button" id="dl">Download my data</button><a class="link" href="#/support?topic=privacy">Ask for my data to be deleted</a></div></section>
     <section><h2>Card</h2><p>${CARD[m.card]}. Losing the card never locks you out. <a href="#/support?topic=card">Report a lost card or ask for a replacement</a>.</p></section>
     <div class="actions" style="margin-top:52px"><button class="btn ghost" type="button" id="out">Sign out</button></div></div>`;
@@ -912,19 +928,18 @@ export async function account(app) {
   });
   $('#dl', view).addEventListener('click', () => { const b = new Blob([JSON.stringify({ exported: new Date().toISOString(), member: { ...m, pass: undefined, passSalt: undefined } }, null, 2)], { type: 'application/json' }); const a = document.createElement('a'); a.href = URL.createObjectURL(b); a.download = 'pr6-my-data.json'; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 2000); });
   $('#out', view).addEventListener('click', () => { store.signOut(); app.go('#/'); });
-  return { title: 'Account', crumb: 'Account' };
+  return { title: 'Settings', crumb: 'Account' };
 }
 
 export async function library(app) {
   const m = store.member(), ok = app.live(), view = app.view;
   await plain(app); if (!ok()) return null;
   const recs = m.saved.filter((s) => s.k === 'record').map((s) => byId(s.id)).filter(Boolean), dis = m.saved.filter((s) => s.k === 'dispatch').map((s) => dispatch(s.id)).filter(Boolean);
-  view.innerHTML = `<div class="page"><header><h1 class="title">Library</h1><p class="lead">What you have saved: records and reading, nothing more.</p></header>
+  view.innerHTML = `<div class="page"><header><h1 class="title">Saved</h1><p class="lead">The records and reading you have kept.</p></header>
     <section><h2>Records</h2>${recs.length ? `<ul class="rows">${recs.map((r) => `<li><a class="row" href="#/record/${r.id}"><span class="n">${r.id.slice(-4)}</span><span><span class="t">${r.name}</span><span class="d">${seriesOf(r).n} · ${r.cls}</span></span><span class="m">${tag(r)}</span></a></li>`).join('')}</ul>` : '<p class="note">No saved records. Any record in the <a href="#/formulary">Formulary</a> can be saved from its page.</p>'}</section>
     <section><h2>Reading</h2>${dis.length ? `<ul class="rows">${dis.map((d) => `<li><a class="row plain" href="#/dispatches/${d.id}"><span><span class="t">${d.title}</span><span class="d">${d.dek}</span></span><span class="m">${d.kind}</span></a></li>`).join('')}</ul>` : '<p class="note">No saved reading. Save any <a href="#/dispatches">Dispatch</a> from its page.</p>'}</section>
-    <section><h2>Your index</h2><p>${(m.compass && m.compass.done) ? '<a href="#/compass/index">Open your reading index</a>.' : 'Your <a href="#/compass/index">reading index</a> arranges reading around what you want to explore. It is optional.'}</p></section>
-    <p class="note" style="margin-top:52px;max-width:62ch">An earlier plan called this place “Your Protocol”. PR6 does not plan regimens or doses for anyone, so it is a library: your saved interests, reading and preferences.</p></div>`;
-  return { title: 'Library', crumb: 'Library' };
+    <section><h2>Reading guide</h2><p>${(m.compass && m.compass.done) ? '<a href="#/compass/index">Open your reading guide</a>.' : 'Your <a href="#/compass/index">reading guide</a> arranges reading around what you want to explore. It is optional.'}</p></section></div>`;
+  return { title: 'Saved', crumb: 'Saved' };
 }
 
 export async function dispatches(app, args) {
@@ -934,7 +949,7 @@ export async function dispatches(app, args) {
   if (!d) {
     view.innerHTML = `<div class="page"><header><h1 class="title">Dispatches</h1><p class="lead">Records, explainers and notices from the Institute. Each is dated, and revised in the open.</p></header>
       <ul class="rows">${DISPATCHES.map((x) => `<li><a class="row plain" href="#/dispatches/${x.id}"><span><span class="t">${x.title}</span><span class="d">${x.dek}</span></span><span class="m">${x.kind} · ${fmtDate(x.date + 'T12:00:00')}</span></a></li>`).join('')}</ul>
-      <p class="sample">SAMPLE EDITORIAL. Written for this prototype to show the voice and the format.</p></div>`;
+      ${store.remote ? '' : '<p class="sample">SAMPLE EDITORIAL. Written for this prototype to show the voice and the format.</p>'}</div>`;
     return { title: 'Dispatches', crumb: 'Dispatches' };
   }
   let html = '', open = false;
@@ -943,7 +958,7 @@ export async function dispatches(app, args) {
   }
   if (open) html += '</dl>';
   view.innerHTML = `<div class="page"><a class="back" href="#/dispatches">Dispatches</a>
-    <article class="article"><p class="label">${d.kind} · ${fmtDate(d.date + 'T12:00:00')} · ${d.read}</p><h1 class="title" style="margin-top:10px">${d.title}</h1><p class="lead dim" style="margin-top:12px">${d.dek}</p>${html}</article>
+    <article class="article"><p class="label">${d.kind} · ${fmtDate(d.date + 'T12:00:00')} · ${d.read.replace(' ', '&nbsp;')}</p><h1 class="title" style="margin-top:10px">${d.title}</h1><p class="lead dim" style="margin-top:12px">${d.dek}</p>${html}</article>
     <div class="actions">${saveBtn(m, 'dispatch', d.id)}</div></div>`;
   bindSave(view, m);
   return { title: d.title, crumb: 'Dispatches' };

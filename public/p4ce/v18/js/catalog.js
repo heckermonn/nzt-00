@@ -109,7 +109,7 @@ export const CHECKS = [
   ['labelling', 'Lawful labelling'], ['evidence', 'Evidence file and date'], ['quality', 'Identity and lot testing'],
 ];
 const STATUS = {
-  available: { label: 'Listed', long: 'Listed by PR6 for supply to verified institutions, for laboratory research only. The documents behind each check are for PR6 to attach.' },
+  available: { label: 'Available', long: 'Supplied to verified institutions, for laboratory research only. The document behind each check is still to be published.' },
   review: { label: 'In review', long: 'Compliance review is open. This record cannot enter an order until every check is on file.' },
   library: { label: 'Library only', long: 'Research library entry. Information only; not offered for sale.' },
 };
@@ -122,7 +122,7 @@ function make(s, e, i) {
     name, short, cls, form: form || 'Lyophilised powder', pack: 'One sealed, crimped glass vial',
     sizes: sizes.map(([q, u, price]) => ({ q, u, price })),
     checks: Object.fromEntries(CHECKS.map(([k]) => [k, true])),
-    lot: '[lot]', tdate: '[test date]', updated: '2026-11-24', stock: 'Listed',
+    lot: '[lot]', tdate: '[test date]', updated: '2026-11-24', stock: 'Available',
     tags: [s.f.toLowerCase(), cls.toLowerCase(), short.toLowerCase()],
   };
 }
@@ -180,7 +180,7 @@ export const DISPATCHES = [
       'Generation I holds two hundred places. It closes for good when two hundred members have accepted; places that are later vacated are not refilled.',
       'A place is not bought and cannot be passed on. It follows an invitation, a review and an offer that the applicant accepts. The metal card comes later, after a first qualifying order, and is a record of admission rather than a key.',
       'The cap exists because service capacity is finite. It says nothing about who has potential.',
-      ['Status', 'The cap of 200 is established. Founding rights are proposed and still need financial and legal sign-off.'],
+      ['Status', 'The cap of 200 is established. Founding rights are proposed terms until PR6 confirms them.'],
     ] },
   { id: 'evidence-grades', kind: 'Explainer', date: '2026-11-10', title: 'How evidence is graded here', read: '4 min',
     dek: 'Four plain grades, what each one means, and what none of them can tell you.',
@@ -196,7 +196,7 @@ export const DISPATCHES = [
     dek: 'An invitation opens an application. It does not promise admission.',
     body: [
       'Each invitation carries one insignia and one code that works once. The code on the card is typed by hand; the QR mark only opens the site.',
-      'Choosing the door that matches your seal is a ritual, not a test of worth and not a security check. The review that follows is done by people, to written standards, and you can ask for an error to be corrected.',
+      'The review that follows is done by people, to written standards, and you can ask for an error to be corrected.',
       'A member may nominate up to five people in a lifetime. A nominee receives their own insignia, chosen by PR6 from the generation that is open.',
     ] },
   { id: 'insignias', kind: 'History', date: '2026-10-30', title: 'Four signs, and what we do not claim', read: '5 min',

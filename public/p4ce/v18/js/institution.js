@@ -11,13 +11,13 @@ export const DESC = {
 };
 
 export const GENERATIONS = [
-  { n: 'I', name: 'The First Record', cap: '200', status: 'Open. Cap established.' },
-  { n: 'II', name: 'The Horizon', cap: '500', status: 'Not open. Name and symbols provisional.' },
-  { n: 'III', name: 'The Construct', cap: '2,000', status: 'Not open. Name and symbols provisional.' },
+  { n: 'I', name: 'The First Record', cap: '200', status: 'Open' },
+  { n: 'II', name: 'The Horizon', cap: '500', status: 'Not open yet' },
+  { n: 'III', name: 'The Construct', cap: '2,000', status: 'Not open yet' },
 ];
 
 export const RIGHTS = [
-  ['Recognition', 'Permanent Generation I designation in your Archive.', 'Subject to lawful privacy and record-retention rights.'],
+  ['Recognition', 'Permanent Generation I designation on your record.', 'Subject to lawful privacy and record-retention rights.'],
   ['Standard membership fee', 'Waived if a paid standard digital tier is ever introduced.', 'Products, shipping, third-party services and premium offers are not included.'],
   ['Early registration', 'A 72-hour head start on selected event and release registrations.', 'No guaranteed inventory and no clinical priority.'],
   ['Support', 'Priority routing, with a first reply targeted within two business days.', 'Depends on staffing being confirmed.'],
