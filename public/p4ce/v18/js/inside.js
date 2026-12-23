@@ -396,12 +396,14 @@ function wallLabels(app, c) {
     a.addEventListener('pointerleave', () => { if (app.world) app.world.setNiche(c); });
     if (+a.dataset.n === c) a.addEventListener('click', (e) => e.preventDefault());
   });
-  const tags = els.map((a) => $('.strip', a)); let wide = [];
-  document.fonts.ready.then(() => { wide = tags.map((t) => t.offsetWidth); });
+  const tags = els.map((a) => $('.strip', a)); let wide = [], vw = 0, edge = 0;
+  // beside a page the picture is only seen as far as the pane goes (--pane-w), though the camera frames a little more
+  const pane = () => { if (vw !== innerWidth) { vw = innerWidth; const w = getComputedStyle(document.body).getPropertyValue('--pane-w').trim(); edge = vw > 860 && w ? (/%|vw/.test(w) ? parseFloat(w) / 100 * vw : parseFloat(w)) : vw; } return edge; };
+  document.fonts.ready.then(() => { wide = tags.map((t) => t.scrollWidth); });
   return () => els.forEach((a, i) => {
     app.place(a, 'n' + a.dataset.n); const b = app.box('n' + a.dataset.n), r = app.world && app.world.rect; if (!b || !r) return;
-    if (!wide[i]) wide[i] = tags[i].offsetWidth;
-    tags[i].classList.toggle('cut', b.x < r.x - 2 || b.x + wide[i] > r.x + r.w - 4 || b.y + b.h + 30 > r.y + r.h);
+    if (!wide[i]) wide[i] = tags[i].scrollWidth;
+    tags[i].classList.toggle('cut', b.x < r.x - 2 || b.x + wide[i] > Math.min(r.x + r.w, pane()) - 4 || b.y + b.h + 30 > r.y + r.h);
   });
 }
 // Slide by hand: drag the picture and the camera travels with the hand toward the neighbour (the next bay of the
