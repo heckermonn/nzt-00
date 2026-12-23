@@ -80,6 +80,9 @@ function createPicture(host) {
 
 // ------------------------------------------------------------------------------------------------ the threshold
 export async function entry(app) {
+  // a visitor who leaves or refreshes before sending the application comes back to the blank entry, and the door
+  // plays again when the code is typed; only a sent application keeps its place
+  if (store.invitation() && ['door', 'keeper'].includes(store.invitation().state)) store.rewind();
   const ok = app.live(), inv0 = store.invitation();
   if (inv0 && !['issued', 'validated'].includes(inv0.state)) { app.go(resume(inv0)); return null; }
   await app.scene({ layout: 'off', theme: 'inside' }); if (!ok()) return null;
@@ -398,17 +401,10 @@ function applicationForm(app, box, inv, alive) {
   return $('.seal', box);
 }
 
-/** '#/apply': an invitation that has already passed the door (a returning visitor) goes straight to the questions. */
+/** '#/apply': an application that was never sent does not keep its place: back to the blank entry, where the code
+ *  plays the door again. Anything further along goes where it belongs. */
 export async function apply(app) {
-  const inv = store.invitation(), ok = app.live();
-  if (!['door', 'keeper'].includes(inv.state)) { app.go(resume(inv)); return null; }
-  await app.scene({ layout: 'off', theme: 'inside' }); if (!ok()) return null;
-  if (inv.state === 'door') store.keeperAnswer(null);
-  app.view.innerHTML = '<h1 class="sr">Application</h1>';
-  const host = document.createElement('div'); host.id = 'thr'; host.className = 'white';
-  host.innerHTML = '<section class="thr-app" id="thr-app" aria-live="polite"></section><div class="thr-foot"><a href="#/support">Help</a></div>';
-  document.body.appendChild(host); document.body.classList.add('thr-on');
-  let dead = false;
-  applicationForm(app, $('#thr-app', host), inv, () => !dead && ok());
-  return { title: 'Application', noFocus: true, leave: () => { dead = true; host.remove(); document.body.classList.remove('thr-on'); } };
+  const inv = store.invitation();
+  if (inv && ['door', 'keeper'].includes(inv.state)) { store.rewind(); app.go('#/'); return null; }
+  app.go(inv ? resume(inv) : '#/'); return null;
 }
